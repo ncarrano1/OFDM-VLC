@@ -49,6 +49,13 @@ def _fmt_size(n: int) -> str:
     return str(n)
 
 
+
+def _no_width_push(label: "QtWidgets.QLabel") -> None:
+    """A label whose text changes length every refresh must not set the window's minimum width: Qt would widen
+    the window, every chart would be resized and redrawn in full (seconds with the simulator running)."""
+    label.setSizePolicy(QtWidgets.QSizePolicy.Ignored, QtWidgets.QSizePolicy.Preferred)
+    label.setMinimumWidth(0)
+
 class NodeWindow(QtWidgets.QMainWindow):
     def __init__(self, node, title: Optional[str] = None, port_base: int = 5600, out_dir: Optional[str] = None,
                  sim_medium=None, parent=None):
@@ -99,6 +106,7 @@ class NodeWindow(QtWidgets.QMainWindow):
         lay.addWidget(self.tabs, 1)
         self.setCentralWidget(central)
         self.status_lbl = QtWidgets.QLabel("")
+        _no_width_push(self.status_lbl)
         self.statusBar().addWidget(self.status_lbl, 1)
         self.timer = QtCore.QTimer(self)
         self.timer.timeout.connect(self.refresh)
@@ -334,6 +342,7 @@ class NodeWindow(QtWidgets.QMainWindow):
         b.clicked.connect(lambda: self.metrics.history.clear())
         row.addWidget(b)
         self.lbl_metrics = QtWidgets.QLabel("")
+        _no_width_push(self.lbl_metrics)
         row.addWidget(self.lbl_metrics, 1)
         v.addLayout(row)
         self.metrics_tabs = QtWidgets.QTabWidget()
@@ -356,6 +365,14 @@ class NodeWindow(QtWidgets.QMainWindow):
             n = self.metrics.to_csv(path)
             self.statusBar().showMessage(f"{n} rows written to {path}", 8000)
 
+    def _set_cell(self, i: int, j: int, text: str) -> None:
+        """Update a counters-table cell in place (creating items every refresh is slow)."""
+        item = self.tbl_counters.item(i, j)
+        if item is None:
+            self.tbl_counters.setItem(i, j, QtWidgets.QTableWidgetItem(text))
+        elif item.text() != text:
+            item.setText(text)
+
     def _refresh_metrics(self, snap) -> None:
         page = self.metrics_tabs.currentIndex()
         win = float(self.cmb_window.currentData() or 60.0)
@@ -374,10 +391,10 @@ class NodeWindow(QtWidgets.QMainWindow):
                 txt = "-" if val is None or (isinstance(val, float) and math.isnan(val)) else (
                     (f"{val:.2e}" if (k.startswith("ber") or k == "fer") and val else f"{val:,.3f}".rstrip("0").rstrip(".")))
                 for j, cell in enumerate((label, txt, unit)):
-                    self.tbl_counters.setItem(i, j, QtWidgets.QTableWidgetItem(cell))
+                    self._set_cell(i, j, cell)
             for i, (k, val) in enumerate(sorted(ds.items()), start=len(keys)):
                 for j, cell in enumerate((k, f"{val:,.4g}", "")):
-                    self.tbl_counters.setItem(i, j, QtWidgets.QTableWidgetItem(cell))
+                    self._set_cell(i, j, cell)
         r = self.metrics.latest()
         if r:
             def g(k, fmt):

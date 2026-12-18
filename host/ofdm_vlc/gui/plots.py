@@ -8,8 +8,188 @@ from typing import Dict, Optional, Sequence
 import numpy as np
 from matplotlib.backends.backend_qt5agg import FigureCanvasQTAgg
 from matplotlib.figure import Figure
+from PyQt5 import QtCore
 
 warnings.filterwarnings("ignore", message="Tight layout not applied")
+
+
+class FastCanvas(FigureCanvasQTAgg):
+    """Qt canvas for live data that stays responsive.
+
+    A full matplotlib redraw re-measures every title, tick label and legend. In the running app (the simulated
+    boards' DSP threads share Python with the window) that takes 0.3 s for the link view and 2.5 s for the twelve
+    metrics panels, and the window refreshes 4 times a second, so the event loop was drawing almost all the time
+    and every click waited. This canvas
+      - lays the figure out (tight_layout) once per resize instead of on every draw,
+      - caches the static part (axes, ticks, labels, legends) and blits only the artists registered with
+        animate() when request_render() is called, and
+      - when an axis rescales or a title changes, redraws only that panel (and its twin axes), not the figure.
+    A resize or a layout change falls back to one full redraw."""
+
+    def __init__(self, fig: Figure):
+        fig.set_tight_layout(False)
+        super().__init__(fig)
+        self._animated = []
+        self._bg = None
+        self._size = None
+        self._ax_sigs = {}
+        self._ax_boxes = {}
+        self._layout_dirty = True
+        self._render_timer = QtCore.QTimer(self)
+        self._render_timer.setSingleShot(True)
+        self._render_timer.timeout.connect(self._render)
+
+    def animate(self, *artists) -> None:
+        """Artists that change between frames: drawn on top of the cached background, never into it."""
+        for a in artists:
+            a.set_animated(True)
+            self._animated.append(a)
+
+    def relayout(self) -> None:
+        """Recompute the subplot layout at the next full draw (e.g. after tick labels or axis labels changed)."""
+        self._layout_dirty = True
+        self._bg = None
+
+    def resizeEvent(self, event) -> None:
+        self._layout_dirty = True
+        self._bg = None
+        super().resizeEvent(event)
+
+    @staticmethod
+    def _ax_sig(ax):
+        return (ax.get_xlim(), ax.get_ylim(), ax.get_xscale(), ax.get_yscale(), ax.get_title(), ax.get_visible(),
+                tuple(round(v, 4) for v in ax.get_position().bounds))
+
+    def _size_sig(self):
+        return tuple(round(v, 1) for v in self.figure.bbox.bounds)
+
+    def _remember(self, axes, renderer) -> None:
+        for ax in axes:
+            self._ax_sigs[ax] = self._ax_sig(ax)
+            try:
+                self._ax_boxes[ax] = ax.get_tightbbox(renderer)
+            except Exception:
+                self._ax_boxes[ax] = None
+
+    def draw(self) -> None:
+        if self._layout_dirty:
+            self._layout_dirty = False
+            try:
+                self.figure.tight_layout()
+            except Exception:
+                pass
+        super().draw()
+        if self._animated:
+            r = self.get_renderer()
+            self._bg = self.copy_from_bbox(self.figure.bbox)
+            self._size = self._size_sig()
+            self._ax_sigs, self._ax_boxes = {}, {}
+            self._remember(self.figure.axes, r)
+            self._draw_animated()
+
+    def _draw_animated(self) -> None:
+        for a in self._animated:
+            if a.get_visible() and a.axes is not None:
+                a.axes.draw_artist(a)
+
+    def request_render(self) -> None:
+        """Show the current state of the animated artists (coalesced: one render per event-loop pass)."""
+        if not self._render_timer.isActive():
+            self._render_timer.start(0)
+
+    def _render(self) -> None:
+        if not self.isVisible():
+            return                   # the cached background stays valid; render when shown and updated again
+        if self._bg is None or self._size != self._size_sig() or set(self._ax_sigs) != set(self.figure.axes):
+            self.draw_idle()
+            return
+        changed = [ax for ax in self.figure.axes if self._ax_sigs.get(ax) != self._ax_sig(ax)]
+        if changed and not self._redraw_axes(changed):
+            self.draw_idle()
+            return
+        self.restore_region(self._bg)
+        self._draw_animated()
+        self.blit(self.figure.bbox)
+
+    def _redraw_axes(self, changed) -> bool:
+        """Repaint only the panels in `changed` (plus axes sharing their position, e.g. twinx) into the cached
+        background. Returns False when that is not safe and a full redraw is needed."""
+        from matplotlib.transforms import Bbox
+        if any(self._ax_sigs[ax][6] != self._ax_sig(ax)[6] for ax in changed):
+            return False                                     # an axes moved: layout changed
+        pos = {ax: ax.get_position().bounds for ax in self.figure.axes}
+        group = [ax for ax in self.figure.axes if any(np.allclose(pos[ax], pos[c]) for c in changed)]
+        r = self.get_renderer()
+        boxes = []
+        for ax in group:
+            old = self._ax_boxes.get(ax)
+            if old is None:
+                return False
+            boxes += [old, ax.get_tightbbox(r)]
+        region = Bbox.union(boxes).padded(3)
+        others = [self._ax_boxes.get(ax) for ax in self.figure.axes if ax not in group]
+        if any(b is not None and b.overlaps(region) for b in others):
+            return False                                     # would paint over a neighbour: redraw everything
+        self.restore_region(self._bg)
+        patch = self.figure.patch
+        clip_box, clip_on = patch.get_clip_box(), patch.get_clip_on()
+        patch.set_clip_box(region)
+        patch.set_clip_on(True)
+        patch.draw(r)                                        # erase the panel's old area
+        patch.set_clip_box(clip_box)
+        patch.set_clip_on(clip_on)
+        for ax in group:
+            ax.draw(r)                                       # static parts only: animated artists are skipped
+        self._bg = self.copy_from_bbox(self.figure.bbox)
+        self._remember(group, r)
+        return True
+
+
+def _nice_step(span: float) -> float:
+    raw = span / 5.0
+    if not (raw > 0 and math.isfinite(raw)):
+        return 1.0
+    e = 10.0 ** math.floor(math.log10(raw))
+    for m in (1.0, 2.0, 2.5, 5.0, 10.0):
+        if raw <= m * e:
+            return m * e
+    return 10.0 * e
+
+
+def settle_ylim(ax, lo: float, hi: float, min_span: float = 0.0, bottom: Optional[float] = None,
+                top: Optional[float] = None) -> None:
+    """Y limits that follow the data with hysteresis and land on round numbers.
+
+    They widen as soon as the data (plus 10 %) leaves the current range and shrink only when the data fills less
+    than 40 % of it, so the tick labels, and with them a full canvas redraw, change only now and then.
+    Log axes work in decades. bottom/top clamp the result (e.g. a BER axis never above 1)."""
+    if not (math.isfinite(lo) and math.isfinite(hi)):
+        return
+    log = ax.get_yscale() == "log"
+    if log:
+        lo, hi = math.log10(max(lo, 1e-15)), math.log10(max(hi, 1e-15))
+    if hi - lo < min_span:
+        mid = 0.5 * (lo + hi)
+        lo, hi = mid - 0.5 * min_span, mid + 0.5 * min_span
+    span = hi - lo if hi > lo else abs(hi) * 0.2 + (0.5 if log else 1.0)
+    need_lo, need_hi = lo - 0.1 * span, hi + 0.1 * span
+    cur_lo, cur_hi = ax.get_ylim()
+    if log:
+        cur_lo, cur_hi = math.log10(max(cur_lo, 1e-15)), math.log10(max(cur_hi, 1e-15))
+    if cur_lo <= need_lo and cur_hi >= need_hi and (cur_hi - cur_lo) * 0.4 <= (need_hi - need_lo):
+        return
+    if log:
+        new_lo, new_hi = 10.0 ** math.floor(lo - 0.3), 10.0 ** math.ceil(hi + 0.3)
+    else:
+        pad = 0.25 * span
+        step = _nice_step(span + 2 * pad)
+        new_lo, new_hi = math.floor((lo - pad) / step) * step, math.ceil((hi + pad) / step) * step
+    if bottom is not None:
+        new_lo = max(new_lo, bottom)
+    if top is not None:
+        new_hi = min(new_hi, top)
+    if new_hi > new_lo and (new_lo, new_hi) != tuple(ax.get_ylim()):
+        ax.set_ylim(new_lo, new_hi)
 
 BITS_COLOURS = {1: "#1f77b4", 2: "#2ca02c", 4: "#ff7f0e", 6: "#d62728"}
 DARK = "#222222"
@@ -35,11 +215,11 @@ def _dominant_bps(bpp: Optional[np.ndarray], modulation: int) -> int:
     return MOD_BPS.get(int(modulation), 2)
 
 
-class LinkCanvas(FigureCanvasQTAgg):
+class LinkCanvas(FastCanvas):
     """TX ideal constellation | RX received constellation / per-subcarrier SNR | TX spectrum."""
 
     def __init__(self, parent=None):
-        self.fig = Figure(figsize=(9, 7), dpi=90, tight_layout=True)
+        self.fig = Figure(figsize=(9, 7), dpi=90)
         super().__init__(self.fig)
         self.setParent(parent)
         a = self.fig.subplots(2, 2)
@@ -81,9 +261,13 @@ class LinkCanvas(FigureCanvasQTAgg):
         self.ax_bits.set_ylabel("bits / subcarrier", fontsize=8)
         self.ax_bits.tick_params(labelsize=7)
         (self.bits_line,) = self.ax_bits.step([], [], where="mid", lw=1.2, color="#9467bd", label="bit loading")
+        # after the legend exists: legend handles copy the 'animated' flag when they are created
+        self.animate(self.tx_grid, self.tx_pts, self.rx_pts, self.rx_grid, self.tx_text, self.rx_text,
+                     self.snr_line, self.snr_avg, self.spec_line, self.bits_line)
         self._loading_key = None
         self._tx_key = None
         self._rx_key = None
+        self._idle_mod = None
 
     def update_loading(self, loading, data_k: Optional[np.ndarray], fs: float, n_fft: int, net_bps: float,
                        active: bool) -> None:
@@ -92,6 +276,7 @@ class LinkCanvas(FigureCanvasQTAgg):
         if key == self._loading_key:
             return
         self._loading_key = key
+        self.request_render()
         if loading is None or not active:
             self.bits_line.set_data([], [])
             self.ax_spec.set_title("TX spectrum (per subcarrier)", fontsize=10)
@@ -105,6 +290,7 @@ class LinkCanvas(FigureCanvasQTAgg):
                                fontsize=9)
 
     def update_link(self, snap, fs: float, n_fft: int, modulation_names: Dict[int, str]) -> None:
+        before = (self._tx_key, self._rx_key, self._idle_mod, self.tx_text.get_text(), self.rx_text.get_text())
         tx = snap.last_tx
         mod = snap.tx_mode[0]
         if tx is not None and getattr(tx, "points", None) is not None and len(tx.points):
@@ -128,9 +314,9 @@ class LinkCanvas(FigureCanvasQTAgg):
                     f = k * fs / n_fft / 1e6
                     self.spec_line.set_data(f, spec)
                     self.ax_spec.set_xlim(0, fs / 2 / 1e6)
-                    lo, hi = float(np.min(spec)), float(np.max(spec))
-                    self.ax_spec.set_ylim(lo - 5, hi + 5)
+                    settle_ylim(self.ax_spec, float(np.min(spec)), float(np.max(spec)), min_span=10.0)
         else:
+            self._idle_mod = mod
             grid = ideal_grid(MOD_BPS.get(mod, 2))
             self.tx_grid.set_offsets(np.c_[grid.real, grid.imag])
             self.tx_text.set_text("not transmitting" if not snap.tx_enabled else "idle (no frames yet)")
@@ -158,13 +344,18 @@ class LinkCanvas(FigureCanvasQTAgg):
                     self.ax_snr.set_xlim(0, fs / 2 / 1e6)
                     if snap.snr_ema_db is not None and len(snap.snr_ema_db) == len(k):
                         self.snr_avg.set_data(f, snap.snr_ema_db)
-                    top = max(40.0, float(np.nanmax(rx.snr_db)) + 5)
-                    self.ax_snr.set_ylim(min(-5.0, float(np.nanmin(rx.snr_db)) - 3), top)
+                    # at least -5..40 dB, in 5 dB steps, so the axis (and a full redraw) rarely changes
+                    top = 5.0 * math.ceil(max(40.0, float(np.nanmax(rx.snr_db)) + 5) / 5.0)
+                    bot = 5.0 * math.floor(min(-5.0, float(np.nanmin(rx.snr_db)) - 3) / 5.0)
+                    if (bot, top) != tuple(self.ax_snr.get_ylim()):
+                        self.ax_snr.set_ylim(bot, top)
         elif not snap.rx_enabled:
             self.rx_text.set_text("receiver off")
         else:
             self.rx_text.set_text("waiting for frames")
-        self.draw_idle()
+        if (self._tx_key, self._rx_key, self._idle_mod, self.tx_text.get_text(),
+                self.rx_text.get_text()) != before or self._bg is None:
+            self.request_render()
 
 
 _SHORT = (("convolutional", "conv"), ("repetition-3", "rep-3"), ("Hamming(7,4)", "Ham(7,4)"),
@@ -178,18 +369,28 @@ def short_scheme(name: str, with_mod: bool) -> str:
     return f"{mod} {fec}" if with_mod else fec
 
 
-class FecCanvas(FigureCanvasQTAgg):
+class FecCanvas(FastCanvas):
     """FEC lab: pre-FEC BER, post-FEC BER and FER per scheme (log scale)."""
 
     FLOOR = 1e-7
 
     def __init__(self, parent=None):
-        self.fig = Figure(figsize=(7, 3.4), dpi=90, tight_layout=True)
+        self.fig = Figure(figsize=(7, 3.4), dpi=90)
         super().__init__(self.fig)
         self.setParent(parent)
         self.ax = self.fig.add_subplot(111)
+        self._rows_key = None
+        self._names = None
 
     def update_rows(self, rows: Sequence[dict]) -> None:
+        key = tuple((r["name"], r.get("ber_pre"), r.get("ber_post"), r.get("fer"), r.get("bits_post")) for r in rows)
+        if key == self._rows_key:
+            return                      # nothing new: skip the (full) redraw
+        self._rows_key = key
+        names = tuple(r["name"] for r in rows)
+        if names != self._names:        # new tick labels: lay the figure out again
+            self._names = names
+            self.relayout()
         ax = self.ax
         ax.clear()
         ax.set_yscale("log")
@@ -224,17 +425,18 @@ class FecCanvas(FigureCanvasQTAgg):
         self.draw_idle()
 
 
-class CaptureCanvas(FigureCanvasQTAgg):
+class CaptureCanvas(FastCanvas):
     """Bring-up capture: raw ADC codes and their spectrum."""
 
     def __init__(self, parent=None):
-        self.fig = Figure(figsize=(7, 4.5), dpi=90, tight_layout=True)
+        self.fig = Figure(figsize=(7, 4.5), dpi=90)
         super().__init__(self.fig)
         self.setParent(parent)
         self.ax_t, self.ax_f = self.fig.subplots(2, 1)
 
     def show_capture(self, codes: np.ndarray, fs: float) -> Dict[str, float]:
         x = np.asarray(codes, dtype=float)
+        self.relayout()                 # axis labels come and go with clear(): lay out again (user-triggered)
         self.ax_t.clear()
         self.ax_f.clear()
         if len(x) < 16:
@@ -310,11 +512,11 @@ SERIES_PANELS = [
 ]
 
 
-class MetricsCanvas(FigureCanvasQTAgg):
+class MetricsCanvas(FastCanvas):
     """Twelve live time-series panels fed by a MetricsRecorder."""
 
     def __init__(self, parent=None):
-        self.fig = Figure(figsize=(10, 8.5), dpi=80, tight_layout=True)
+        self.fig = Figure(figsize=(10, 8.5), dpi=80)
         super().__init__(self.fig)
         self.setParent(parent)
         self.axes = self.fig.subplots(4, 3).ravel()
@@ -331,6 +533,11 @@ class MetricsCanvas(FigureCanvasQTAgg):
                 ls.append((key, ln))
             ax.legend(fontsize=5.5, loc="upper left", ncol=2)
             self.lines.append((ax, scale, ls))
+            ax.set_xlim(-60.0, 0.0)
+        for ax in self.axes[:-3]:                 # shared time axis: tick labels on the bottom row only
+            ax.tick_params(labelbottom=False)
+        for _ax, _scale, ls in self.lines:    # after the legends (their handles copy the flag)
+            self.animate(*(ln for _k, ln in ls))
 
     def update_from(self, rec, window_s: float = 60.0) -> None:
         for ax, scale, ls in self.lines:
@@ -343,23 +550,23 @@ class MetricsCanvas(FigureCanvasQTAgg):
                     v = np.where(v > 0, v, np.nan)
                 ln.set_data(t, v)
                 ys.append(v[np.isfinite(v)])
-            ax.set_xlim(-window_s, 0)
+            if tuple(ax.get_xlim()) != (-window_s, 0.0):
+                ax.set_xlim(-window_s, 0.0)
             vals = np.concatenate(ys) if ys else np.zeros(0)
             if vals.size:
                 lo, hi = float(vals.min()), float(vals.max())
                 if scale == "log":
-                    ax.set_ylim(max(1e-9, lo / 3), min(1.0, hi * 3) if hi > lo else hi * 10)
+                    settle_ylim(ax, lo, hi, bottom=1e-9, top=1.0)
                 else:
-                    pad = 0.1 * (hi - lo) if hi > lo else (abs(hi) * 0.1 + 1)
-                    ax.set_ylim(lo - pad, hi + pad)
-        self.draw_idle()
+                    settle_ylim(ax, lo, hi)
+        self.request_render()
 
 
-class ChannelCanvas(FigureCanvasQTAgg):
+class ChannelCanvas(FastCanvas):
     """Per-subcarrier view of the last received frame: |H|, phase, noise, SNR and EVM."""
 
     def __init__(self, parent=None):
-        self.fig = Figure(figsize=(10, 7), dpi=80, tight_layout=True)
+        self.fig = Figure(figsize=(10, 7), dpi=80)
         super().__init__(self.fig)
         self.setParent(parent)
         a = self.fig.subplots(2, 2)
@@ -379,6 +586,7 @@ class ChannelCanvas(FigureCanvasQTAgg):
         self.ax_s.legend(fontsize=7)
         self.notes = [ax.text(0.5, 0.5, "", ha="center", va="center", transform=ax.transAxes, fontsize=8, color="#888")
                       for ax in (self.ax_h, self.ax_p, self.ax_n, self.ax_s)]
+        self.animate(self.l_h, self.l_p, self.l_n, self.l_snr, self.l_evm, *self.notes)
         self._key = None
 
     @staticmethod
@@ -394,16 +602,16 @@ class ChannelCanvas(FigureCanvasQTAgg):
         line.set_data(f, y)
         ok = np.isfinite(y)
         if ok.any():
-            lo, hi = float(np.min(y[ok])), float(np.max(y[ok]))
-            pad = 0.1 * (hi - lo) + 0.5
-            ax.set_ylim(lo - pad, hi + pad)
-        ax.set_xlim(0, float(np.max(f)) * 1.05 if len(f) else 1)
+            settle_ylim(ax, float(np.min(y[ok])), float(np.max(y[ok])), min_span=1.0)
+        xr = (0.0, float(np.max(f)) * 1.05 if len(f) else 1.0)
+        if tuple(ax.get_xlim()) != xr:
+            ax.set_xlim(*xr)
 
     def update_frame(self, rx, fs: float, n_fft: int) -> None:
         if rx is None:
             for n in self.notes:
                 n.set_text("no frame received yet")
-            self.draw_idle()
+            self.request_render()
             return
         key = (rx.seq, getattr(rx, "start_index", 0))
         if key == self._key:
@@ -420,7 +628,7 @@ class ChannelCanvas(FigureCanvasQTAgg):
             ys = np.concatenate([np.asarray(rx.snr_db, float), np.asarray(evm, float)])
             ys = ys[np.isfinite(ys)]
             if ys.size:
-                self.ax_s.set_ylim(float(ys.min()) - 3, float(ys.max()) + 3)
+                settle_ylim(self.ax_s, float(ys.min()), float(ys.max()), min_span=6.0)
         else:
             self.l_evm.set_data([], [])
-        self.draw_idle()
+        self.request_render()
