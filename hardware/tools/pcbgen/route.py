@@ -18,6 +18,8 @@ def export(board, dsn):
     k = 6300
     poly = ' '.join(f'{x:.0f} {-y:.0f}' for x, y in ((cx - k, cy - k), (cx + k, cy - k), (cx + k, cy + k), (cx - k, cy + k), (cx - k, cy - k)))
     s = s.replace('    (via ', f'    (wire_keepout "U1core" (polygon F.Cu 0  {poly}))\n    (via ', 1)
+    # strip top/bottom pours: Freerouting would treat a full-board GND pour as a copper obstacle
+    s = re.sub(r'\(plane \S+ \(polygon (?:F|B)\.Cu [^()]*\)\)\s*', '', s, flags=re.S)
     for cls, w in ROUTE_WIDTH.items():
         s = re.sub(r'(\(class %s .*?\(width )\d+' % cls, lambda m: m.group(1) + str(w), s, flags=re.S)
     open(dsn, 'w').write(s)

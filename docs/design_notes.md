@@ -361,6 +361,12 @@ but the autorouted parts will differ.
 **Placement moves made while routing**
 - C27, C81, R54 and C65 turned or moved to free the left-edge MCU pins, the ADC reference caps and the TIA node.
 
+**3D models.** KiCad has no STEP models for LED_PLCC_2835, Osram_BPW34S-SMD and the HRO TYPE-C-31-M-12, so
+`tools/pcbgen/stepgen.py` writes simple dimensional models (coloured boxes at the datasheet outline and height) to
+`hardware/ofdm_vlc.3dshapes/`, referenced as `${KIPRJMOD}/ofdm_vlc.3dshapes/...`. "Update footprints from library"
+would reset these paths; `board.py` sets them again on a rebuild. Renders: `docs/layout/board_top.png`,
+`board_bottom.png`, `board_3d.png`.
+
 **DRC: 0 errors, 0 unconnected, 0 dangling.** Remaining warnings (waived, silkscreen only):
 - 14 × silk clipped by solder mask: the fab removes silk over pads.
 - 12 × silk overlap: refdes touching a neighbour outline.
@@ -371,6 +377,9 @@ but the autorouted parts will differ.
    The excess is 37–58 ps. The PC2_C/PC3_C analog switch on DIR/NXT adds about 2 ns
    (ST's 4.5 vs 2.5 ns setup figures), so hold should still close, but the rule is not met as written.
    Fix: re-route CK through the U2 corner (about 15 mm is possible), or add 10 mm of serpentine to DIR/NXT.
+   Tried (Dec 18): CK hand-routed to ~24 mm through the U2 corner. The freed channel was not enough: every complete
+   re-route of STP/DIR/NXT pushed one of them to ~90 mm and left ADC_STBY/NRST unroutable, so the attempt was
+   dropped and the board kept as committed. Doing it properly needs U2 rotated or moved closer to PC0..PC3.
 2. **ULPI width:** 0.36 mm (50 Ω) on 33 of 140 segments; the rest stay 0.25 mm (≈59 Ω) where the 0.5 mm-pitch escapes
    and the congestion around the USB3300 leave no room. All lines are < 45 mm at 60 MHz (≈1 ns edges), so the
    mismatch is a small reflection, not a timing issue.

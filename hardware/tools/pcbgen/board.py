@@ -15,6 +15,21 @@ OX, OY = 100.0, 100.0          # board origin on the KiCad canvas (mm)
 W, H = 60.0, 50.0               # board size (mm)
 
 
+# footprints whose KiCad-library 3D model does not exist: use the project's dimensional STEP models (stepgen.py)
+LOCAL_MODELS = {
+    'LED_PLCC_2835': '${KIPRJMOD}/ofdm_vlc.3dshapes/LED_PLCC_2835.step',
+    'Osram_BPW34S-SMD': '${KIPRJMOD}/ofdm_vlc.3dshapes/Osram_BPW34S-SMD.step',
+    'USB_C_Receptacle_HRO_TYPE-C-31-M-12': '${KIPRJMOD}/ofdm_vlc.3dshapes/USB_C_Receptacle_HRO_TYPE-C-31-M-12.step',
+}
+
+
+def set_local_model(m):
+    name = str(m.GetFPID().GetUniStringLibItemName())
+    if name in LOCAL_MODELS:
+        for mod in m.Models():
+            mod.m_Filename = LOCAL_MODELS[name]
+
+
 def P(x, y):
     """Board-relative mm -> KiCad VECTOR2I."""
     return pcbnew.VECTOR2I(MM(OX + x), MM(OY + y))
@@ -59,6 +74,7 @@ def build(netlist, placement, out_path):
         m.SetReference(c['ref'])
         m.SetValue(c['value'])
         m.SetFPID(pcbnew.LIB_ID(lib, name))
+        set_local_model(m)
         if c['lcsc'] is not None:
             m.SetField('LCSC', c['lcsc'])
             f = m.GetField('LCSC')

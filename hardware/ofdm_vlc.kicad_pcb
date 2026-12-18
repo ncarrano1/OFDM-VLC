@@ -3025,7 +3025,7 @@
 			(uuid "8bcedbaa-6c3f-41d5-8b36-236209909378")
 		)
 		(embedded_fonts no)
-		(model "${KICAD10_3DMODEL_DIR}/LED_SMD.3dshapes/LED_PLCC_2835.step"
+		(model "${KIPRJMOD}/ofdm_vlc.3dshapes/LED_PLCC_2835.step"
 			(offset
 				(xyz 0 0 0)
 			)
@@ -10639,7 +10639,7 @@
 			(uuid "c47081f0-14f8-45ec-851f-de893cd64783")
 		)
 		(embedded_fonts no)
-		(model "${KICAD10_3DMODEL_DIR}/OptoDevice.3dshapes/Osram_BPW34S-SMD.step"
+		(model "${KIPRJMOD}/ofdm_vlc.3dshapes/Osram_BPW34S-SMD.step"
 			(offset
 				(xyz 0 0 0)
 			)
@@ -17219,7 +17219,7 @@
 			(uuid "b5d88dca-aabf-4615-8be8-c1540ebac146")
 		)
 		(embedded_fonts no)
-		(model "${KICAD10_3DMODEL_DIR}/Connector_USB.3dshapes/USB_C_Receptacle_HRO_TYPE-C-31-M-12.step"
+		(model "${KIPRJMOD}/ofdm_vlc.3dshapes/USB_C_Receptacle_HRO_TYPE-C-31-M-12.step"
 			(offset
 				(xyz 0 0 0)
 			)
@@ -25704,7 +25704,7 @@
 			(uuid "a53f8d58-2595-487d-8618-62d0f91d3efd")
 		)
 		(embedded_fonts no)
-		(model "${KICAD10_3DMODEL_DIR}/LED_SMD.3dshapes/LED_PLCC_2835.step"
+		(model "${KIPRJMOD}/ofdm_vlc.3dshapes/LED_PLCC_2835.step"
 			(offset
 				(xyz 0 0 0)
 			)
@@ -27746,7 +27746,7 @@
 			(uuid "7b978faa-2caf-47d2-b64a-4c097103f1ee")
 		)
 		(embedded_fonts no)
-		(model "${KICAD10_3DMODEL_DIR}/LED_SMD.3dshapes/LED_PLCC_2835.step"
+		(model "${KIPRJMOD}/ofdm_vlc.3dshapes/LED_PLCC_2835.step"
 			(offset
 				(xyz 0 0 0)
 			)
@@ -28242,7 +28242,7 @@
 			(uuid "ec2618d9-6aed-4a43-86ee-6b0d57c56451")
 		)
 		(embedded_fonts no)
-		(model "${KICAD10_3DMODEL_DIR}/LED_SMD.3dshapes/LED_PLCC_2835.step"
+		(model "${KIPRJMOD}/ofdm_vlc.3dshapes/LED_PLCC_2835.step"
 			(offset
 				(xyz 0 0 0)
 			)
