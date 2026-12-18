@@ -11,3 +11,5 @@ _autosave-*
 # OS
 .DS_Store
 *.net
+# TI OPA365 SPICE model: not redistributed, download it from ti.com
+sim/models/OPA365.lib
