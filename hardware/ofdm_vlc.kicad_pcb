@@ -2124,6 +2124,7 @@
 			(effects
 				(font
 					(size 1.27 1.27)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -24690,6 +24691,7 @@
 			(effects
 				(font
 					(size 1.27 1.27)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -27591,6 +27593,7 @@
 			(effects
 				(font
 					(size 1.27 1.27)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -29096,6 +29099,7 @@
 			(effects
 				(font
 					(size 1.27 1.27)
+					(thickness 0.15)
 				)
 			)
 		)
@@ -35904,6 +35908,14 @@
 		(uuid "fefb90bd-1b04-473c-a64a-d7be5741f124")
 	)
 	(segment
+		(start 109.4 131.275)
+		(end 109.4 129.1)
+		(width 0.6)
+		(layer "F.Cu")
+		(net "Net-(D4-K)")
+		(uuid "c2736c43-6f6c-4439-9eae-e6d495c82b82")
+	)
+	(segment
 		(start 150.2 115.15)
 		(end 150.2 114.6)
 		(width 0.2)
@@ -36400,14 +36412,6 @@
 		(layer "F.Cu")
 		(net "/Power/VBUS_A")
 		(uuid "ef2cea44-4f1c-4e5f-8bf7-04ff608a001d")
-	)
-	(segment
-		(start 109.4 131.275)
-		(end 109.4 129.1)
-		(width 0.6)
-		(layer "F.Cu")
-		(net "Net-(D4-K)")
-		(uuid "c2736c43-6f6c-4439-9eae-e6d495c82b82")
 	)
 	(segment
 		(start 126.08 134.55)

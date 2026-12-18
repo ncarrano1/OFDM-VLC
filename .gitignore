@@ -23,3 +23,5 @@ __pycache__/
 # User guide build intermediates
 docs/user_guide/guide.html
 docs/user_guide/img/fec/*_log.txt
+# KiCad local history (its own git repo)
+hardware/.history/
