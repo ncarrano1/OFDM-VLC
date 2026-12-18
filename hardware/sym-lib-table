@@ -1,0 +1,4 @@
+(sym_lib_table
+  (version 7)
+  (lib (name "ofdm_vlc")(type "KiCad")(uri "${KIPRJMOD}/ofdm_vlc.kicad_sym")(options "")(descr "ofdm_vlc project symbols: MS9708, MS9280"))
+)

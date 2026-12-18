@@ -114,7 +114,7 @@ for k, s in enumerate(steps):
 ax.axvline(5e6, color='k', ls=':', lw=1); ax.axhline(-3, color='k', ls=':', lw=1)
 ax.set_ylim(-30, 3); ax.set_xlim(100, 1e8); ax.grid(True, which='both', alpha=.3); ax.legend(fontsize=7)
 ax.set_xlabel('Frequency (Hz)'); ax.set_ylabel('Normalised transimpedance (dB)')
-ax.set_title('RX: photocurrent to TIA output and to MS9280 AIN (492 kohm midband)')
+ax.set_title('RX: photocurrent to TIA output and to MS9280 AIN (374 kohm midband)')
 plt.tight_layout(); plt.savefig(P + 'rx_ac.png', dpi=130); plt.close()
 
 # noise
@@ -149,13 +149,13 @@ plt.tight_layout(); plt.savefig(P + 'rx_noise.png', dpi=130); plt.close()
 # large signal
 names, d, t, steps = read_raw(R + 'rx_tran.raw')
 mm = (t > 1.005e-3)
-say(f'- Large signal: 0.9 uA peak at 1 MHz on 4 uA ambient -> AIN {d["v(ain)"][mm].min():.3f}..{d["v(ain)"][mm].max():.3f} V '
+say(f'- Large signal: 1.2 uA peak at 1 MHz on 4 uA ambient -> AIN {d["v(ain)"][mm].min():.3f}..{d["v(ain)"][mm].max():.3f} V '
     f'(ADC span 1.15..2.15 V); TIA output {d["v(tiao)"][mm].mean():.3f} V DC')
 plt.figure(figsize=(8, 4))
 plt.plot(t * 1e6, d['v(ain)'], label='ADC AIN'); plt.plot(t * 1e6, d['v(g2o)'], label='stage 2 out', alpha=.7)
 plt.axhline(1.15, color='r', lw=1); plt.axhline(2.15, color='r', lw=1)
 plt.xlim(998, 1006); plt.grid(alpha=.3); plt.legend(); plt.xlabel('Time (us)'); plt.ylabel('V')
-plt.title('RX: 0.9 uA-peak 1 MHz tone fills the 1 Vpp ADC span (red = ADC limits)')
+plt.title('RX: 1.2 uA-peak 1 MHz tone fills the 1 Vpp ADC span (red = ADC limits)')
 plt.tight_layout(); plt.savefig(P + 'rx_tran.png', dpi=130); plt.close()
 
 # link budget with the simulated noise

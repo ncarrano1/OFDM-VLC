@@ -1,6 +1,6 @@
 * ofdm_vlc RX chain core, shared by the rx_*.cir decks
 * BPW34S (reverse biased ~3 V from filtered VBUS) -> OPA2365 ch B TIA (Rf 4.7k, Cf = two C0G caps in series)
-* -> AC coupling -> 4 non-inverting x3.2 stages (2x OPA2365, DC gain 1) -> 62R/330pF anti-alias -> MS9280 AIN (1 Vpp centred on VMID)
+* -> AC coupling -> 3 non-inverting x4.3 stages (U8B, U9A, U9B; DC gain 1) -> 51R/330pF anti-alias -> MS9280 AIN (1 Vpp centred on VMID)
 * Top-level deck must define: params CPD, CFA, CFB, IPHDC, IAC and the S-to-NINV connection (loop break or short).
 
 V3A V3A 0 3.3
@@ -30,30 +30,27 @@ RCFM CFM TIAO 1G
 * ---- DC readout to H750 PA0 (ADC1_INP16)
 RDC TIAO PDDC 1k
 CDC PDDC 0 100n
-* ---- AC coupling to the gain chain, VMID = 1.65 V (10k/10k, 1 uF) = MS9280 mid-scale
-RVM1 V3A VMID 10k
-RVM2 VMID 0 10k
-CVM VMID 0 1u
+* ---- AC coupling to the gain chain, VMID = 1.65 V (2.2k/2.2k, 10 uF) = MS9280 mid-scale; also drives MS9280 MODE/REFTS/REFBS
+RVM1 V3A VMID 2.2k
+RVM2 VMID 0 2.2k
+CVM VMID 0 10u
 CAC TIAO G1I 22n
 RBI G1I VMID 2.2k
-* ---- four x3.2 non-inverting stages; gain leg returned through 47 nF so DC gain = 1 (HPF ~3.4 kHz per stage)
+* ---- three x4.3 non-inverting stages (3.3k / 1k); gain leg returned through 47 nF so DC gain = 1 (HPF ~3.4 kHz per stage)
+* (3 stages, not 4: the TIA + 3 stages fill exactly two OPA2365 packages at the RX end of the board)
 XG1 G1I G1N V3A 0 G1O OPA365
-RF1 G1O G1N 2.2k
+RF1 G1O G1N 3.3k
 RG1 G1N G1C 1k
 CG1 G1C 0 47n
 XG2 G1O G2N V3A 0 G2O OPA365
-RF2 G2O G2N 2.2k
+RF2 G2O G2N 3.3k
 RG2 G2N G2C 1k
 CG2 G2C 0 47n
 XG3 G2O G3N V3A 0 G3O OPA365
-RF3 G3O G3N 2.2k
+RF3 G3O G3N 3.3k
 RG3 G3N G3C 1k
 CG3 G3C 0 47n
-XG4 G3O G4N V3A 0 G4O OPA365
-RF4 G4O G4N 2.2k
-RG4 G4N G4C 1k
-CG4 G4C 0 47n
-* ---- anti-alias RC into MS9280 AIN (CIN ~1 pF)
-RAA G4O AIN 62
+* ---- anti-alias RC (51R Basic + 330p, ~9.5 MHz) into MS9280 AIN (CIN ~1 pF)
+RAA G3O AIN 51
 CAA AIN 0 330p
 CADC AIN 0 1p

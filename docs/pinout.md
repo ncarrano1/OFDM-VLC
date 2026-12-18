@@ -89,6 +89,8 @@ The DCMI pin options on port E (PE0, PE1, PE4..PE6) were avoided so port D/E sta
 | Signal | Pin | LQFP100 # | Notes |
 |---|---|---|---|
 | PD_DC (TIA DC output, received-power readout) | PA0 | 22 | ADC1_INP16. Next to VSSA/VREF+/VDDA (pins 19..21). |
+| USB_CC1 (Type-C CC1, Rd 5.1 k) | PA1 | 23 | ADC1_INP17. Firmware reads the host's advertised current (Rp) before enabling the LEDs. Added in Phase 3. |
+| USB_CC2 (Type-C CC2, Rd 5.1 k) | PA2 | 24 | ADC12_INP14. Same as CC1, for the other plug orientation. |
 | SWDIO | PA13 | 72 | SWD header pin 4 |
 | SWCLK | PA14 | 76 | SWD header pin 2 |
 | NRST | NRST | 14 | SWD header pin 1, 100 nF to GND |
@@ -99,8 +101,11 @@ The DCMI pin options on port E (PE0, PE1, PE4..PE6) were avoided so port D/E sta
 | ADC_STBY (optional) | PE6 | 5 | MS9280 STBY. Tie or GPIO, decided in Phase 3. |
 
 Spare and useful: PA9/PA10 (USART1 TX/RX, could become test pads for a debug UART), PB3 (SWO, left unconnected
-because Nick's SWD pinout has no SWO pin), PA15, PB2, PB14, PB15, PC1, PC4, PC5, PA1, PA2, PA7, PE7, PE8, PE10..PE15,
-PD8..PD11, PD13..PD15, PC13.
+because Nick's SWD pinout has no SWO pin), PA15, PB2, PB14, PB15, PC1, PC4, PC5, PA7, PE7, PE8, PE10..PE15,
+PD8..PD11, PD13..PD15, PC13. Unused pins carry no-connect flags in the schematic.
+
+Clock outputs have 33 Ω series resistors at the MCU: R7 (MCO1 → USB3300 XI), R11 (TIM1_CH1 → DAC CLOCK) and
+R12 (TIM4_CH1 → ADC CLK + DCMI_PIXCLK). VCAP pins 48 and 73 each have their own 2.2 µF (C18, C19).
 
 ### Power pins (LQFP100)
 
