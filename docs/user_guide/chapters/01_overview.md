@@ -87,7 +87,7 @@ With two boards and the host software you can:
 | Samples | 8-bit DAC out, 10-bit ADC in, 5 to 20 MSPS (default 10), USB 2.0 High-Speed |
 | Modulation | DCO-OFDM, 256-point FFT, 114 subcarriers (117 kHz to 4.53 MHz at 10 MSPS), BPSK to 64-QAM or per-subcarrier bit loading |
 | Error correction | none, repetition, Hamming(7,4), convolutional (1/2, 2/3, 3/4), LDPC (1/2, 2/3, 3/4, 5/6), Reed-Solomon + convolutional |
-| Data rate | at 10 MSPS: ~3 Mb/s of payload with QPSK r=1/2, ~6 Mb/s with 16-QAM r=1/2, up to ~14 Mb/s with 64-QAM r=3/4 at short range (64-QAM needs a fast computer, or a lower sample rate, to decode in real time) |
+| Data rate | at 10 MSPS: ~3 Mb/s of payload with QPSK r=1/2, ~6 Mb/s with 16-QAM r=1/2, up to ~14 Mb/s with 64-QAM r=3/4 at short range (every mode decodes in real time on the reference Mac) |
 | Range (no optics) | about 2.3 m for QPSK, 1.6 m for 16-QAM, 1.1 m for 64-QAM (±3 dB: alignment, LED brightness binning, TX level) |
 | Power | from the USB-C port: ~0.57 A average with the LEDs on (the host port must offer 1.5 A) |
 

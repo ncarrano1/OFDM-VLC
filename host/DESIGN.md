@@ -184,6 +184,10 @@ def compute_loading(snr_db: np.ndarray, target_ber: float = 1e-5, margin_db: flo
 Performance targets (this Mac, x86_64 under Rosetta): `Demodulator.feed` >= 10 MSPS sustained with the default
 convolutional code at up to 64-QAM; `Modulator.frame` >= 20 MSPS. LDPC/RS may be slower (FEC-lab use);
 measure and report in `tools/bench_phy.py`.
+Measured 2026-12-18 (`bench_phy.py`, 8 KB frames, clean signal): `Demodulator.feed` >= 14 MSPS for every
+modulation x FEC (preset `fast` 16, `ldpc` 24, slowest 64-QAM LDPC 3/4 14), `Modulator.frame` >= 29 MSPS. LDPC
+slows down near its SNR limit (more iterations): 16-QAM LDPC 1/2 ~10 MSPS at 1.8 m in the channel model. The
+per-sample and per-bit loops are numba kernels (`phy/rxkernels.py`, `phy/fec/`); `bench_phy.py --preset fast`.
 
 ## Channel model (`sim/channel.py`)
 

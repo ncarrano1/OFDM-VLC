@@ -22,9 +22,10 @@ _SCALE = {1: 1.0, 2: 1.0 / np.sqrt(2.0), 4: 1.0 / np.sqrt(10.0), 6: 1.0 / np.sqr
 
 def _pam_index(bits: np.ndarray) -> np.ndarray:
     """(n, m) bits -> integer index with the first bit as MSB."""
-    m = bits.shape[1]
-    w = (1 << np.arange(m - 1, -1, -1)).astype(np.int64)
-    return bits.astype(np.int64) @ w
+    idx = bits[:, 0].astype(np.intp)
+    for j in range(1, bits.shape[1]):
+        idx = (idx << 1) | bits[:, j]
+    return idx
 
 
 def map_bits(bits: np.ndarray, bps: int) -> np.ndarray:

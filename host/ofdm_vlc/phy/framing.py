@@ -40,12 +40,30 @@ def crc32(b: bytes) -> bytes:
     return (zlib.crc32(b) & 0xFFFFFFFF).to_bytes(4, "little")
 
 
-def crc16(data: bytes) -> int:
+def _crc16_bitwise(data: bytes) -> int:
     crc = 0xFFFF
     for byte in data:
         crc ^= byte << 8
         for _ in range(8):
             crc = ((crc << 1) ^ 0x1021) & 0xFFFF if crc & 0x8000 else (crc << 1) & 0xFFFF
+    return crc
+
+
+def _crc16_entry(i: int) -> int:
+    crc = i << 8
+    for _ in range(8):
+        crc = ((crc << 1) ^ 0x1021) & 0xFFFF if crc & 0x8000 else (crc << 1) & 0xFFFF
+    return crc
+
+
+_CRC16_TABLE = [_crc16_entry(i) for i in range(256)]
+
+
+def crc16(data: bytes) -> int:
+    """CRC-16/CCITT-FALSE (poly 0x1021, init 0xFFFF), table driven."""
+    crc = 0xFFFF
+    for byte in data:
+        crc = ((crc << 8) & 0xFFFF) ^ _CRC16_TABLE[((crc >> 8) ^ byte) & 0xFF]
     return crc
 
 
@@ -103,9 +121,12 @@ class Header:
 
     @classmethod
     def unpack(cls, bits: np.ndarray) -> Optional["Header"]:
-        v = 0
-        for i, b in enumerate(np.asarray(bits[:HEADER_BITS], dtype=np.int64)):
-            v |= int(b) << i
+        b = np.asarray(bits[:HEADER_BITS], dtype=np.int64)
+        v = int.from_bytes(np.packbits(b != 0, bitorder="little").tobytes(), "little")
+        if b.size and (b.min() < 0 or b.max() > 1):          # not plain 0/1 bits: keep the exact old arithmetic
+            v = 0
+            for i, x in enumerate(b):
+                v |= int(x) << i
         if crc16((v & ((1 << 48) - 1)).to_bytes(6, "little")) != (v >> 48) or (v & 3) != HEADER_VERSION:
             return None
         return cls(modulation=(v >> 2) & 7, fec=(v >> 5) & 31, loading_table=(v >> 10) & 15,

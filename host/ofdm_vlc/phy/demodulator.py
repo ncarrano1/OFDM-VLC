@@ -11,27 +11,33 @@ Per frame:
      (differential phase between symbols, then a per-symbol fit), a line fit gives the correction and the new
      clock-offset estimate; if the windows drifted more than 3 samples they are re-placed and the FFTs redone.
   6. Max-log soft demapping with per-subcarrier CSI, deinterleave, FEC decode, descramble, CRC-32.
+
+Speed: the per-sample and per-point loops (DC blocker, Schmidl-Cox scan, FFT window gather, equalisation,
+demapping + de-interleaving, error counts, level statistics) are numba kernels in rxkernels.py, and the sample buffer
+grows in place, so feed() keeps up with 10 MSPS in every mode on the reference Mac (tools/bench_phy.py).
 """
 from __future__ import annotations
 
 import time
 from dataclasses import dataclass, field
+from functools import lru_cache
 from typing import Dict, List, Optional
 
 import numpy as np
-from scipy.signal import lfilter
 
+from . import rxkernels as K
 from .fec import FEC_SCHEMES
-from .framing import (Header, bits_to_bytes, bytes_to_bits, crc32, header_decode, interleaver, prbs_payload,
-                      scrambler_bits)
-from .modulator import build_points, carrier_bits, coded_rows, frame_layout, slot_groups
+from .framing import (Header, bits_to_bytes, bytes_to_bits, crc32, header_decode, interleaver, pad_bits,
+                      prbs_payload, scrambler_bits)
+from .modulator import carrier_bits, frame_layout, slot_groups
 from .params import FLAG_BERTEST, LOADING_BITS, MAX_LENGTH, MOD_LOADED, MODULATIONS, PhyConfig, layout
 from .preamble import preamble_for
-from .qam import demap, hard_decision
+from .qam import hard_decision
 
 MAX_POINTS = 4000
 SNR_SYMBOLS = 64
 DC_BLOCK_A = 0.999
+BUF_MIN = 1 << 18             # initial sample-buffer capacity (grows as needed)
 
 
 @dataclass
@@ -80,6 +86,14 @@ class RxFrame:
     header_snr_db: float = 0.0       # SNR on the SIGNAL symbols (BPSK, decision directed)
 
 
+@lru_cache(maxsize=64)
+def _inv_perm(n: int) -> np.ndarray:
+    """Inverse of framing.interleaver(n): slot q of a symbol carries coded bit inv[q] of that symbol."""
+    inv = np.empty(n, dtype=np.int64)
+    inv[interleaver(n)] = np.arange(n)
+    return inv
+
+
 def _smooth(v: np.ndarray, w: int) -> np.ndarray:
     """Moving average with edge normalisation (works for complex)."""
     if w <= 1:
@@ -107,17 +121,26 @@ class Demodulator:
                                         "processing_time_s": 0.0}
         self._tables: Dict[int, np.ndarray] = {}
         self._delta = 0.0           # RX samples per TX sample - 1 (tracked sampling-clock offset)
+        self._ltf_energy = float(np.sum(self.pre.ltf_ref2 ** 2))
+        lay = self.lay
+        if lay.used.size and not np.array_equal(lay.used, np.arange(lay.used[0], lay.used[0] + lay.used.size)):
+            raise ValueError("used subcarriers must be contiguous")
         self.reset()
 
     # ---------------------------------------------------------------- public
     def reset(self) -> None:
         self._sync_info = (0.0, 0.0)
-        self._x = np.zeros(0, dtype=np.float32)
-        self._c = np.zeros(0, dtype=np.int16)
+        # samples live in growable buffers; _x / _c are views of the live part [_off, _off + _len)
+        self._xbuf = np.zeros(BUF_MIN, dtype=np.float32)
+        self._cbuf = np.zeros(BUF_MIN, dtype=np.int16)
+        self._off = 0
+        self._len = 0
+        self._views()
         self._base = 0
         self._search = 0
-        self._zi = np.zeros(1)
+        self._zi = 0.0
         self._pending = None
+        self._stats_memo = None
 
     def set_loading(self, table_id: int, bits: np.ndarray) -> None:
         bits = np.asarray(bits, dtype=np.int64)
@@ -133,6 +156,7 @@ class Demodulator:
         t_start = time.perf_counter()
         codes = np.asarray(codes)
         self.stats["samples"] += int(codes.size)
+        self._stats_memo = None
         if gap_before:
             if self._pending is not None:
                 self.stats["lost"] += 1
@@ -143,10 +167,7 @@ class Demodulator:
             self._base = int(first_index)
             self._search = max(self._search, self._base)
         if codes.size:
-            x = (codes.astype(np.float32) - 512.0) * (1.0 / 512.0)
-            y, self._zi = lfilter([1.0, -1.0], [1.0, -DC_BLOCK_A], x, zi=self._zi)
-            self._x = np.concatenate([self._x, y.astype(np.float32)])
-            self._c = np.concatenate([self._c, codes.astype(np.int16)])
+            self._append(codes.ravel())
         frames: List[RxFrame] = []
         while True:
             if self._pending is None:
@@ -171,81 +192,95 @@ class Demodulator:
         return frames
 
     # ---------------------------------------------------------------- buffer helpers
+    def _views(self) -> None:
+        self._x = self._xbuf[self._off:self._off + self._len]
+        self._c = self._cbuf[self._off:self._off + self._len]
+
+    def _append(self, codes: np.ndarray) -> None:
+        """DC-block the new codes into the sample buffer (amortised O(1) per sample: no full-buffer copies)."""
+        n = codes.size
+        if self._off + self._len + n > self._xbuf.size:
+            need = self._len + n
+            if 2 * need > self._xbuf.size:          # grow
+                cap = max(2 * need, BUF_MIN)
+                xb = np.empty(cap, dtype=np.float32)
+                cb = np.empty(cap, dtype=np.int16)
+            else:                                    # compact in place
+                xb, cb = self._xbuf, self._cbuf
+            xb[:self._len] = self._x.copy() if xb is self._xbuf else self._x
+            cb[:self._len] = self._c.copy() if cb is self._cbuf else self._c
+            self._xbuf, self._cbuf, self._off = xb, cb, 0
+        a = self._off + self._len
+        self._zi = K.dc_block(codes, float(self._zi), DC_BLOCK_A, self._xbuf[a:a + n])
+        self._cbuf[a:a + n] = codes
+        self._len += n
+        self._views()
+
     def _trim(self) -> None:
         keep_from = self._search
         if self._pending is not None:
             keep_from = min(keep_from, self._pending["t"] - self.lay.ltf_cp - self.lay.stf_len - 64)
         drop = keep_from - self._base - 64
         if drop > 0:
-            drop = min(drop, self._x.size)
-            self._x = self._x[drop:]
-            self._c = self._c[drop:]
+            drop = min(drop, self._len)
+            self._off += drop
+            self._len -= drop
             self._base += drop
+            self._views()
 
     def _loc(self, abs_index: float) -> int:
         return int(abs_index) - self._base
 
     # ---------------------------------------------------------------- detection
     def _detect(self) -> Optional[int]:
+        """Schmidl-Cox scan from the search position; the numba scan stops at the first run, so a frame that
+        follows another one costs a few hundred samples of scanning, not the whole buffer."""
         lay = self.lay
         L, W = lay.sc_lag, lay.sc_win
         x = self._x
-        s0 = max(0, self._search - self._base)
-        last = x.size - L - W               # last window start with complete data
-        if last - s0 < self.min_run + 8:
-            return None
-        seg = x[s0:last + L + W].astype(np.float64)
-        p = seg[:-L] * seg[L:]
-        e = seg[L:] * seg[L:]
-        cp = np.concatenate(([0.0], np.cumsum(p)))
-        ce = np.concatenate(([0.0], np.cumsum(e)))
-        P = cp[W:] - cp[:-W]
-        R = ce[W:] - ce[:-W]
-        M = P / np.maximum(R, 1e-12)
-        above = (M > self.threshold) & (R > 1e-9 * W)
-        if not above.any():
-            self._search = self._base + s0 + max(0, M.size - self.min_run)
-            return None
-        a = above.astype(np.int8)
-        d = np.diff(np.concatenate(([0], a, [0])))
-        starts = np.nonzero(d == 1)[0]
-        ends = np.nonzero(d == -1)[0]
-        for r0, r1 in zip(starts, ends):
-            if r1 >= M.size:              # run still open at the end: wait for more samples
+        while True:
+            s0 = max(0, self._search - self._base)
+            last = x.size - L - W               # last window start with complete data
+            if last - s0 < self.min_run + 8:
+                return None
+            code, r0, r1, peak = K.sc_scan(x, s0, last, L, W, self.threshold, self.min_run)
+            if code == 0:
+                self._search = self._base + s0 + max(0, r1 - self.min_run)
+                return None
+            if code == 2:                      # run still open at the end: wait for more samples
                 self._search = self._base + s0 + r0
                 return None
-            if r1 - r0 >= self.min_run:
-                coarse = s0 + (r0 + r1) // 2 - (lay.stf_len - L - W) // 2
-                t_nom = coarse + lay.stf_len + lay.ltf_cp
-                need = t_nom + 48 + 2 * lay.n_fft
-                if need > x.size:
-                    self._search = self._base + s0 + r0
-                    return None
-                a0 = max(0, t_nom - 48)
-                win = x[a0:need].astype(np.float64)
-                c = np.correlate(win, self.pre.ltf_ref2, mode="valid")
-                k = int(np.argmax(np.abs(c)))
-                t = a0 + k
-                self._sync_info = (float(np.max(M[r0:r1])), float(t - t_nom))
-                seg2 = x[t:t + 2 * lay.n_fft].astype(np.float64)
-                q = abs(c[k]) / (np.sqrt(np.sum(seg2 * seg2) * np.sum(self.pre.ltf_ref2 ** 2)) + 1e-12)
-                self.stats["detected"] += 1
-                self.stats["preambles"] += 1
-                if q < 0.2:
-                    self.stats["false_alarm"] += 1
-                    self._search = self._base + s0 + r1
-                    continue
-                self._search = self._base + s0 + r1
-                return self._base + t
-        self._search = self._base + s0 + max(0, M.size - self.min_run)
-        return None
+            coarse = s0 + (r0 + r1) // 2 - (lay.stf_len - L - W) // 2
+            t_nom = coarse + lay.stf_len + lay.ltf_cp
+            need = t_nom + 48 + 2 * lay.n_fft
+            if need > x.size:
+                self._search = self._base + s0 + r0
+                return None
+            a0 = max(0, t_nom - 48)
+            win = x[a0:need].astype(np.float64)
+            c = np.correlate(win, self.pre.ltf_ref2, mode="valid")
+            k = int(np.argmax(np.abs(c)))
+            t = a0 + k
+            self._sync_info = (float(peak), float(t - t_nom))
+            seg2 = x[t:t + 2 * lay.n_fft].astype(np.float64)
+            q = abs(c[k]) / (np.sqrt(np.sum(seg2 * seg2) * self._ltf_energy) + 1e-12)
+            self.stats["detected"] += 1
+            self.stats["preambles"] += 1
+            self._search = self._base + s0 + r1
+            if q < 0.2:
+                self.stats["false_alarm"] += 1
+                continue
+            return self._base + t
 
     # ---------------------------------------------------------------- per-frame stages
+    def _rfft_at(self, starts: np.ndarray) -> np.ndarray:
+        """Full rfft (n, n_fft/2 + 1) of n_fft samples at local start indices."""
+        win = K.gather_windows(self._x, np.ascontiguousarray(starts, dtype=np.int64), self.lay.n_fft)
+        return np.fft.rfft(win, axis=1)
+
     def _fft_at(self, starts: np.ndarray) -> np.ndarray:
         """FFT of n_fft samples at local start indices -> (n, n_used) complex."""
-        lay = self.lay
-        idx = starts[:, None] + np.arange(lay.n_fft)[None, :]
-        return np.fft.rfft(self._x[idx].astype(np.float64), axis=1)[:, lay.used]
+        return self._rfft_at(starts)[:, self.lay.used]
 
     def _channel(self, t: int):
         lay = self.lay
@@ -281,15 +316,26 @@ class Demodulator:
         r = (ang * k[None, :]).sum(axis=1) / ((2 * np.pi / lay.n_fft) * np.sum(k * k))
         return Z * np.exp(-2j * np.pi * np.outer(r, lay.used) / lay.n_fft)
 
+    def _code_stats(self, a: int, b: int):
+        """(n, mean, rms of the AC part, peak |AC|, clip fraction) of the ADC codes in [a, b) (local indices)."""
+        key = (int(a) + self._base, int(b) + self._base)
+        if self._stats_memo is not None and self._stats_memo[0] == key:
+            return self._stats_memo[1]
+        n, s, s2, mn, mx, nclip = K.code_stats(self._c, int(a), int(b))
+        if n == 0:
+            res = (0, 0.0, 0.0, 0.0, 0.0)
+        else:
+            mean = s / n
+            rms = float(np.sqrt(max(s2 / n - mean * mean, 0.0)))
+            res = (n, mean, rms, max(mx - mean, mean - mn), nclip / n)
+        self._stats_memo = (key, res)
+        return res
+
     def _level(self, a: int, b: int):
-        c = self._c[max(0, a):max(0, b)]
-        if c.size == 0:
+        n, _mean, rms, _peak, clip = self._code_stats(a, b)
+        if n == 0:
             return -99.0, 0.0
-        x = (c.astype(np.float32) - 512.0) / 512.0
-        x = x - x.mean()
-        lvl = 20 * np.log10(max(float(np.sqrt(np.mean(x * x))), 1e-6))
-        clip = float(np.mean((c <= 0) | (c >= 1023)))
-        return lvl, clip
+        return 20 * np.log10(max(rms / 512.0, 1e-6)), float(clip)
 
     def _header(self):
         lay = self.lay
@@ -372,23 +418,31 @@ class Demodulator:
         wp = wp / np.max(wp)
         delta = self._delta
         drift = 0.0
+        inv_h = 1.0 / H
+        kp_bins = lay.used[lay.pilot_pos]
         for _pass in range(3):
             w, rho, D = self._data_windows(t, n_sym, delta)
             w = np.clip(w, 0, self._x.size - lay.n_fft)
-            Z = self._fft_at(w) / H
+            Y = self._rfft_at(w)
             # pilots, with the known rounding of each window start (rho samples late) compensated
-            zp = Z[:, lay.pilot_pos] * P * np.exp(-2j * np.pi * np.outer(rho, kp) / lay.n_fft)
+            zp = Y[:, kp_bins] * inv_h[lay.pilot_pos] * P * np.exp(-2j * np.pi * np.outer(rho, kp) / lay.n_fft)
             r = self._pilot_timing(zp, kp, wp)
-            # residual r_s = D_s * (delta_hat - delta_true): fit a line in D
-            A = np.vstack([np.ones(n_sym), D - D[0]]).T
-            coef = np.linalg.lstsq(A, r, rcond=None)[0] if n_sym > 1 else np.array([r[0], 0.0])
-            rfit = A @ coef
-            new_delta = delta - (coef[1] if n_sym > 1 else 0.0)
+            # residual r_s = D_s * (delta_hat - delta_true): least-squares line in D (closed form)
+            if n_sym > 1:
+                xd = D - D[0]
+                xm, rm = float(np.mean(xd)), float(np.mean(r))
+                slope = float(np.dot(xd - xm, r - rm) / max(float(np.dot(xd - xm, xd - xm)), 1e-30))
+                rfit = (rm - slope * xm) + slope * xd
+            else:
+                slope = 0.0
+                rfit = np.array([r[0]]) if r.size else np.zeros(0)
+            new_delta = delta - slope
             drift = float(np.max(np.abs(rfit))) if rfit.size else 0.0
             if drift > 3.0 and _pass < 2:
                 delta = new_delta
                 continue
-            Z = Z * np.exp(-2j * np.pi * np.outer(rho + rfit, lay.used.astype(np.float32)) / lay.n_fft)
+            Z = K.equalize(Y, int(lay.used[0]), inv_h, np.ascontiguousarray(rho + rfit, dtype=np.float64),
+                           lay.n_fft)
             delta = new_delta
             drift = float(abs((D[-1] - D[0]) * delta)) if n_sym > 1 else 0.0
             break
@@ -412,7 +466,8 @@ class Demodulator:
         a = np.abs(H)
         fr.channel_db = (20 * np.log10(np.maximum(a, 1e-9))).astype(np.float32)
         ph = np.unwrap(np.angle(H))
-        slope = np.polyfit(lay.used.astype(float), ph, 1)[0]
+        ku = lay.used.astype(float) - float(np.mean(lay.used))
+        slope = float(np.dot(ku, ph - np.mean(ph)) / max(float(np.dot(ku, ku)), 1e-30))   # least-squares line
         fr.channel_delay = float(-slope * lay.n_fft / (2 * np.pi))
         fr.channel_phase = (ph - slope * lay.used - np.mean(ph - slope * lay.used)).astype(np.float32)
         fr.noise_db = (10 * np.log10(np.maximum(nv, 1e-12))).astype(np.float32)
@@ -423,13 +478,10 @@ class Demodulator:
         fr.fec_corrected_bits = int(fr.errors_pre) if fr.ok else 0
         start = t - lay.ltf_cp - lay.stf_len
         end = frame_end if frame_end is not None else t + 2 * lay.n_fft + lay.sig_len
-        c = self._c[max(0, start):max(0, end)].astype(np.float32)
-        if c.size:
-            mean = float(np.mean(c))
-            ac = c - mean
-            rms = float(np.sqrt(np.mean(ac * ac)))
+        n, mean, rms, peak, _clip = self._code_stats(start, end)
+        if n:
             fr.rx_dc_offset = mean - 512.0
-            fr.peak_to_rms_db = float(20 * np.log10(max(float(np.max(np.abs(ac))), 1e-6) / max(rms, 1e-6)))
+            fr.peak_to_rms_db = float(20 * np.log10(max(peak, 1e-6) / max(rms, 1e-6)))
 
     def _pilot_timing(self, zp: np.ndarray, kp: np.ndarray, wp: np.ndarray = None) -> np.ndarray:
         """Per-symbol timing residual (samples) from pilot phases, robust to large accumulated drift.
@@ -463,13 +515,13 @@ class Demodulator:
         scale = float(np.clip(np.median(pil_err / np.maximum(pred, 1e-12)), 1.0, 1e3))
         nv_eff = nv * scale
         inv = (np.abs(H) ** 2 / nv_eff)[lay.data_pos]                       # 1/sigma^2 on equalised points
-        zd = Z[:, lay.data_pos]
         ncbps = int(cbits.sum())
-        slots = np.zeros((n_sym, ncbps), dtype=np.float32)
-        for b, idx, sl in slot_groups(cbits):
-            llr = demap(zd[:, idx].ravel(), b, np.broadcast_to(inv[idx][None, :], (n_sym, idx.size)).ravel())
-            slots[:, sl.ravel()] = llr.reshape(n_sym, idx.size * b)
-        coded_llr = slots[:, interleaver(ncbps)].ravel()[:n_coded]
+        # max-log LLRs straight into their de-interleaved coded positions (one pass, numba)
+        coded_llr = np.empty(n_coded, dtype=np.float32)
+        offs = np.ascontiguousarray(np.cumsum(cbits) - cbits, dtype=np.int64)
+        K.demap_deinterleave(Z, lay.data_pos, np.ascontiguousarray(inv, dtype=np.float64),
+                             np.ascontiguousarray(cbits, dtype=np.int64), offs, _inv_perm(ncbps), ncbps, n_coded,
+                             K.SCALE_BY_BITS, coded_llr)
         info_s = sch.decode(coded_llr, k, hard=not self.soft, iterations=self.ldpc_iterations)
         info = info_s ^ scrambler_bits(hdr.seq, k)
         data = bits_to_bytes(info)
@@ -477,7 +529,6 @@ class Demodulator:
         ok = crc32(payload) == crc
         self.stats["ok" if ok else "crc_fail"] += 1
         bertest = bool(hdr.flags & FLAG_BERTEST)
-        rx_hard = (coded_llr < 0).astype(np.uint8)
         ber_pre = ber_post = None
         bits_pre = errors_pre = bits_post = errors_post = 0
         ref_coded = None
@@ -492,15 +543,20 @@ class Demodulator:
         elif ok:
             ref_coded = sch.encode(info_s)
         if ref_coded is not None:
-            errors_pre = int(np.count_nonzero(rx_hard != ref_coded))
+            errors_pre = int(K.count_hard_errors(coded_llr, np.ascontiguousarray(ref_coded[:n_coded])))
             bits_pre = int(n_coded)
             ber_pre = errors_pre / max(n_coded, 1)
         # reference points for SNR / EVM, from the first SNR_SYMBOLS symbols (enough for per-subcarrier SNR)
         ns = min(n_sym, SNR_SYMBOLS)
-        zs = zd[:ns]
+        zs = Z[:ns][:, lay.data_pos]
         if ref_coded is not None:
             n_ref = min(ref_coded.size, ns * ncbps)
-            ref_pts = build_points(lay, coded_rows(lay, ref_coded[:n_ref], ns, ncbps, hdr.seq), cbits)
+            rbits = ref_coded[:n_ref]
+            if n_ref < ns * ncbps:                         # last symbol: the transmitter's fill bits
+                rbits = np.concatenate([rbits, pad_bits(hdr.seq, ns * ncbps - n_ref)])
+            ref_pts = K.ref_points(np.ascontiguousarray(rbits, dtype=np.uint8), ns, ncbps,
+                                   np.ascontiguousarray(cbits, dtype=np.int64), offs, _inv_perm(ncbps),
+                                   K.PAM_TABLE, K.SCALE_BY_BITS)
         else:
             ref_pts = np.zeros_like(zs)
             for b, idx, sl in slot_groups(cbits):
@@ -519,13 +575,13 @@ class Demodulator:
         evm_sc = -snr
         evm = 10 * np.log10(max(float(np.mean(err_d[:, on])) if on.any() else 1.0, 1e-9))
         lin = 10 ** (snr[lay.data_pos][on] / 10) if on.any() else np.array([1.0])
-        # display points
-        bpp = np.broadcast_to(cbits[None, :], zd.shape)
-        pts = zd[bpp > 0]
-        bp = bpp[bpp > 0].astype(np.uint8)
-        if pts.size > MAX_POINTS:
-            sel = np.linspace(0, pts.size - 1, MAX_POINTS).astype(np.int64)
-            pts, bp = pts[sel], bp[sel]
+        # display points: every data point of the frame (row-major, empty carriers skipped), thinned to MAX_POINTS
+        on_idx = np.nonzero(on)[0]
+        total = n_sym * on_idx.size
+        sel = np.linspace(0, total - 1, MAX_POINTS).astype(np.int64) if total > MAX_POINTS else np.arange(total)
+        col = on_idx[sel % on_idx.size]
+        pts = Z[sel // on_idx.size, lay.data_pos[col]]
+        bp = cbits[col].astype(np.uint8)
         t = self._loc(t_abs)
         start = t - lay.ltf_cp - lay.stf_len
         lvl, clip = self._level(start, frame_end)

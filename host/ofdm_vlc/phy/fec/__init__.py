@@ -191,11 +191,7 @@ class RsConv(FecScheme):
         pad = np.zeros(nbytes * 8, dtype=np.uint8)
         pad[: b.size] = b
         data = np.packbits(pad, bitorder="little")
-        cws, pos = [], 0
-        for s in sizes:
-            cws.append(rs.encode_block(data[pos:pos + s]))
-            pos += s
-        stream = np.concatenate(cws)[rs.interleave_order(lengths)]
+        stream = rs.encode_blocks(data, sizes)[rs._interleave_order(tuple(lengths))]
         return conv.encode(np.unpackbits(stream, bitorder="little"), (1, 2))
 
     def decode(self, llr, n_info, hard=False, iterations=50):
@@ -204,19 +200,11 @@ class RsConv(FecScheme):
         bits = conv.decode(llr, nbits, (1, 2), hard=hard)
         stream = np.packbits(bits, bitorder="little")
         rows = np.empty(sum(lengths), dtype=np.uint8)
-        rows[rs.interleave_order(lengths)] = stream
-        out, pos = [], 0
-        self.last_corrected = 0
-        self.last_failures = 0
-        for ln in lengths:
-            data, nerr = rs.decode_block(rows[pos:pos + ln])
-            if nerr < 0:
-                self.last_failures += 1
-            else:
-                self.last_corrected += nerr
-            out.append(data)
-            pos += ln
-        return np.unpackbits(np.concatenate(out), bitorder="little")[:n_info]
+        rows[rs._interleave_order(tuple(lengths))] = stream
+        data, nerr = rs.decode_blocks(rows, lengths)
+        self.last_failures = int(np.count_nonzero(nerr < 0))
+        self.last_corrected = int(nerr[nerr > 0].sum())
+        return np.unpackbits(data, bitorder="little")[:n_info]
 
 
 FEC_SCHEMES: Dict[int, FecScheme] = {

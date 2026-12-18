@@ -37,9 +37,10 @@ Rule of thumb: read the average SNR on the *Link* panel and pick the fastest pre
 
 <div class="note" markdown="1">
 **Real-time decoding.** The receiving computer must decode as fast as samples arrive. On the reference Mac (Intel
-Python under Rosetta) the demodulator keeps up with 10 MSPS up to 16-QAM with the convolutional code. 64-QAM, and
-LDPC at 16-QAM or above, need about 6 to 9 MSPS of processing, so use them at a lower sample rate (`rate 5`) or on a
-faster computer. The *DSP load* metric shows the margin: below 100 % is real time.
+Python under Rosetta) the demodulator handles every modulation and code at 10 MSPS: it processes about 16 MSPS with
+64-QAM r=3/4 (*fast*), about 24 MSPS with 16-QAM LDPC r=1/2 and at least 14 MSPS in every other mode. LDPC needs
+more decoding iterations near its range limit and slows down there (about 10 MSPS for 16-QAM LDPC r=1/2 at its last
+working distance). The *DSP load* metric shows the margin: below 100 % is real time.
 </div>
 
 ### Bit loading
@@ -63,7 +64,7 @@ subcarrier and the resulting net rate.
 
 | Rate | Signal band | USB load (one direction) | Use it for |
 |---|---|---|---|
-| 5 MSPS | 59 kHz .. 2.27 MHz | 5 MB/s TX, 10 MB/s RX | First links, long range (narrower band, same SNR per subcarrier), slow computers, 64-QAM |
+| 5 MSPS | 59 kHz .. 2.27 MHz | 5 MB/s TX, 10 MB/s RX | First links, long range (narrower band, same SNR per subcarrier), slow computers |
 | 10 MSPS | 117 kHz .. 4.53 MHz | 10 / 20 MB/s | The design point |
 | 20 MSPS | 234 kHz .. 9.06 MHz | 20 / 40 MB/s | Experiments only: the analog chain rolls off above ~6 MHz and the USB link is near its limit |
 

@@ -3,9 +3,12 @@
 GF(2^8) with primitive polynomial x^8+x^4+x^3+x^2+1 (0x11D), alpha = 2, first consecutive root alpha^0,
 32 parity bytes: corrects up to 16 byte errors per codeword. Shortened codewords (fewer than 223 data bytes) are
 handled as if padded with leading zeros. Decoder: syndromes, Berlekamp-Massey, Chien search, Forney (numba).
+GF multiplications in the encoder and the syndromes use a 256 x 256 product table; a whole message's codewords
+are encoded / decoded in one numba call.
 """
 from __future__ import annotations
 
+from functools import lru_cache
 from typing import List, Tuple
 
 import numpy as np
@@ -56,15 +59,62 @@ def _generator() -> np.ndarray:
 GEN = _generator()
 
 
+def _mul_table() -> np.ndarray:
+    a = np.arange(256)
+    t = EXP[(LOG[:, None] + LOG[None, :])].astype(np.uint8)
+    t[0, :] = 0
+    t[:, 0] = 0
+    assert all(int(t[x, y]) == _gmul(int(x), int(y)) for x in a[::17] for y in a[::13])
+    return t
+
+
+MUL = _mul_table()                                   # MUL[a, b] = a * b in GF(256)
+GEN_MUL = np.ascontiguousarray(MUL[:, GEN[1:]])      # GEN_MUL[f, j] = f * g[j + 1]
+SYN_MUL = np.ascontiguousarray(MUL[EXP[:NPAR]])      # SYN_MUL[j, s] = s * alpha^j
+
+
 @njit(cache=True, nogil=True)
-def _encode(msg, gen, exp, log):
+def _encode_tab(msg, gen_mul):
     reg = np.zeros(32, dtype=np.int32)
     for d in msg:
         fb = d ^ reg[0]
         for j in range(31):
-            reg[j] = reg[j + 1] ^ (0 if fb == 0 or gen[j + 1] == 0 else exp[log[fb] + log[gen[j + 1]]])
-        reg[31] = 0 if fb == 0 or gen[32] == 0 else exp[log[fb] + log[gen[32]]]
+            reg[j] = reg[j + 1] ^ gen_mul[fb, j]
+        reg[31] = gen_mul[fb, 31]
     return reg
+
+
+@njit(cache=True, nogil=True)
+def _encode_blocks(data, sizes, gen_mul):
+    """Consecutive messages of sizes[i] bytes -> their codewords (data + 32 parity bytes), concatenated."""
+    out = np.empty(data.size + 32 * sizes.size, dtype=np.uint8)
+    pi = 0
+    po = 0
+    for b in range(sizes.size):
+        s = sizes[b]
+        reg = _encode_tab(data[pi:pi + s], gen_mul)
+        for i in range(s):
+            out[po + i] = data[pi + i]
+        for i in range(32):
+            out[po + s + i] = reg[i]
+        pi += s
+        po += s + 32
+    return out
+
+
+@njit(cache=True, nogil=True)
+def _syndromes(cw, syn_mul):
+    synd = np.zeros(32, dtype=np.int32)
+    nz = False
+    for j in range(32):
+        s = 0
+        row = syn_mul[j]
+        for i in range(cw.size):
+            s = row[s] ^ cw[i]
+        synd[j] = s
+        if s != 0:
+            nz = True
+    return synd, nz
 
 
 @njit(cache=True, nogil=True)
@@ -80,20 +130,11 @@ def _ginv(a, exp, log):
 
 
 @njit(cache=True, nogil=True)
-def _decode(cw, exp, log):
+def _decode(cw, exp, log, syn_mul):
     """cw: received codeword (n <= 255 bytes, high-degree first). Returns (corrected, n_errors or -1)."""
     n = cw.size
     out = cw.copy()
-    synd = np.zeros(32, dtype=np.int32)
-    nz = False
-    for j in range(32):
-        s = 0
-        aj = exp[j]
-        for i in range(n):
-            s = _gm(s, aj, exp, log) ^ cw[i]
-        synd[j] = s
-        if s != 0:
-            nz = True
+    synd, nz = _syndromes(cw, syn_mul)
     if not nz:
         return out, 0
     # Berlekamp-Massey
@@ -163,19 +204,50 @@ def _decode(cw, exp, log):
     return out, found
 
 
+@njit(cache=True, nogil=True)
+def _decode_blocks(rows, lengths, exp, log, syn_mul):
+    """Consecutive codewords of lengths[i] bytes -> (their data bytes concatenated, corrected count or -1 each)."""
+    nb = lengths.size
+    out = np.empty(rows.size - 32 * nb, dtype=np.uint8)
+    nerr = np.empty(nb, dtype=np.int64)
+    pi = 0
+    po = 0
+    for b in range(nb):
+        ln = lengths[b]
+        cw = rows[pi:pi + ln].astype(np.int32)
+        fixed, ne = _decode(cw, exp, log, syn_mul)
+        for i in range(ln - 32):
+            out[po + i] = fixed[i]
+        nerr[b] = ne
+        pi += ln
+        po += ln - 32
+    return out, nerr
+
+
 def encode_block(data: np.ndarray) -> np.ndarray:
     """data: <= 223 bytes -> data + 32 parity bytes."""
     data = np.asarray(data, dtype=np.int32)
     if data.size > NDATA:
         raise ValueError("RS block too long")
-    par = _encode(data, GEN, EXP, LOG)
+    par = _encode_tab(data, GEN_MUL)
     return np.concatenate([data, par]).astype(np.uint8)
 
 
 def decode_block(cw: np.ndarray) -> Tuple[np.ndarray, int]:
     """cw: data + 32 parity bytes. Returns (data bytes, corrected count or -1 on failure)."""
-    out, nerr = _decode(np.asarray(cw, dtype=np.int32), EXP, LOG)
+    out, nerr = _decode(np.asarray(cw, dtype=np.int32), EXP, LOG, SYN_MUL)
     return out[:-NPAR].astype(np.uint8), int(nerr)
+
+
+def encode_blocks(data: np.ndarray, sizes: List[int]) -> np.ndarray:
+    """Message bytes split into blocks of `sizes` -> all codewords, concatenated."""
+    return _encode_blocks(np.ascontiguousarray(data, dtype=np.uint8), np.asarray(sizes, dtype=np.int64), GEN_MUL)
+
+
+def decode_blocks(rows: np.ndarray, lengths: List[int]) -> Tuple[np.ndarray, np.ndarray]:
+    """Concatenated codewords of `lengths` -> (data bytes concatenated, per-codeword corrected count or -1)."""
+    return _decode_blocks(np.ascontiguousarray(rows, dtype=np.uint8), np.asarray(lengths, dtype=np.int64), EXP,
+                          LOG, SYN_MUL)
 
 
 def block_sizes(n_bytes: int) -> List[int]:
@@ -187,10 +259,13 @@ def block_sizes(n_bytes: int) -> List[int]:
 
 def interleave_order(lengths: List[int]) -> np.ndarray:
     """Byte order for a column-wise read of codewords stored row after row (rows may differ in length)."""
-    offs = np.concatenate([[0], np.cumsum(lengths)[:-1]])
-    order = []
-    for col in range(max(lengths)):
-        for row, ln in enumerate(lengths):
-            if col < ln:
-                order.append(offs[row] + col)
-    return np.array(order, dtype=np.int64)
+    return _interleave_order(tuple(int(v) for v in lengths)).copy()
+
+
+@lru_cache(maxsize=64)
+def _interleave_order(lengths: Tuple[int, ...]) -> np.ndarray:
+    ln = np.asarray(lengths, dtype=np.int64)
+    offs = np.concatenate([[0], np.cumsum(ln)[:-1]])
+    cols = np.arange(int(ln.max()))
+    take = cols[:, None] < ln[None, :]                     # (column, row): column-major read, row by row
+    return (offs[None, :] + cols[:, None])[take].astype(np.int64)
