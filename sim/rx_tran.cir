@@ -1,0 +1,16 @@
+* ofdm_vlc RX large-signal check: 1 MHz photocurrent burst sized to just fill the 1 Vpp ADC span,
+* on 4 uA of ambient DC, plus a 100 Hz 30 % ambient flicker that the AC coupling must reject
+.include /Users/nicholascarrano/KiCad/ofdm_vlc/sim/models/OPA365.lib
+.include /Users/nicholascarrano/KiCad/ofdm_vlc/sim/rx_core.inc
+.param IPHDC=0 IAC=0 CFA=10p CFB=22p CPD=30p
+RBRK S NINV 1m
+* ambient 4 uA DC with 1.2 uA 100 Hz flicker, signal 0.9 uA peak at 1 MHz from 1 ms
+IAMB VPD S SINE(4u 1.2u 100)
+ISIG VPD S SINE(0 0.9u 1Meg 1m)
+.options noopiter plotwinsize=0
+.tran 0 1.02m 0.95m 2n
+.meas TRAN ain_max MAX V(ain) FROM 1.005m TO 1.02m
+.meas TRAN ain_min MIN V(ain) FROM 1.005m TO 1.02m
+.meas TRAN ain_pre_max MAX V(ain) FROM 0.95m TO 0.999m
+.meas TRAN ain_pre_min MIN V(ain) FROM 0.95m TO 0.999m
+.end

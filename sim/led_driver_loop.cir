@@ -1,0 +1,19 @@
+* ofdm_vlc LED driver: loop gain T = -V(FB)/V(NINV), loop broken at the op-amp -IN
+* LBRK keeps the DC loop closed; CBRK injects AC at -IN. CPIN replicates the -IN pin load on FB.
+.include /Users/nicholascarrano/KiCad/ofdm_vlc/sim/models/OPA365.lib
+.include /Users/nicholascarrano/KiCad/ofdm_vlc/sim/led_driver_core.inc
+.param VBUS=table(CORNER,1,4.6,2,5.0,3,5.25)
+.param ISLED=table(CORNER,1,5.5e-22,2,6.06e-17,3,4.18e-16)
+.param CC=22p RB=22
+* corners x DAC level (0 = 2 mA/LED keep-alive, 2.53 mA = 30 mA/LED bias, 4.79 mA = 55 mA/LED full scale)
+.param IBIAS=table(LEVEL,1,0,2,2.53m,3,4.79m)
+.step param CORNER list 1 3
+.step param LEVEL 1 3 1
+IDAC 0 DAC DC {IBIAS}
+LBRK FB NINV 1k
+CBRK NINV INJ 1k
+VINJ INJ 0 AC 1
+CPIN FB 0 8p
+.options noopiter
+.ac dec 200 1k 300Meg
+.end

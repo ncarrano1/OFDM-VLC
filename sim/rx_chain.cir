@@ -1,0 +1,67 @@
+* ofdm_vlc RX chain (final values) - BPW34S, TIA, 4 gain stages, anti-alias, ADC input
+.include /Users/nicholascarrano/KiCad/ofdm_vlc/sim/models/OPA365.lib
+* ofdm_vlc RX chain core, shared by the rx_*.cir decks
+* BPW34S (reverse biased ~3 V from filtered VBUS) -> OPA2365 ch B TIA (Rf 4.7k, Cf = two C0G caps in series)
+* -> AC coupling -> 4 non-inverting x3.2 stages (2x OPA2365, DC gain 1) -> 62R/330pF anti-alias -> MS9280 AIN (1 Vpp centred on VMID)
+* Top-level deck must define: params CPD, CFA, CFB, IPHDC, IAC and the S-to-NINV connection (loop break or short).
+
+V3A V3A 0 3.3
+* ---- photodiode bias: VBUS 5 V -> 1k -> 10 uF || 100 nF (cathode supply, ~3 V reverse bias)
+VBUSR VBUSR 0 5
+RPD VBUSR VPD 1k
+CPDB1 VPD 0 10u Rser=5m
+CPDB2 VPD 0 100n
+* ---- BPW34S: photocurrent out of the anode into the summing node S, junction capacitance CPD
+IPH VPD S DC 4u AC 1
+CPDJ S VPD 30p
+* ---- TIA reference 2.0 V from 3.3 V (10k / 15k, 1 uF)
+RVR1 V3A VREFT 10k
+RVR2 VREFT 0 15k
+CVR VREFT 0 1u
+* ---- TIA: OPA2365 ch B
+XUB VREFT NINV V3A 0 TIAO OPA365
+RFB S TIAO 4.7k
+CRFPAR S TIAO 0.05p
+* feedback cap: two Basic C0G 0402 caps in series (no Basic C0G below 10 pF): Cf = CFA*CFB/(CFA+CFB)
+* each 0402 pad pair adds ~0.05 pF of stray capacitance
+CFA S CFM 10p
+CFB CFM TIAO 22p
+CFMS CFM 0 0.1p
+* C0G insulation leakage, also gives the midpoint a DC path for the simulator
+RCFM CFM TIAO 1G
+* ---- DC readout to H750 PA0 (ADC1_INP16)
+RDC TIAO PDDC 1k
+CDC PDDC 0 100n
+* ---- AC coupling to the gain chain, VMID = 1.65 V (10k/10k, 1 uF) = MS9280 mid-scale
+RVM1 V3A VMID 10k
+RVM2 VMID 0 10k
+CVM VMID 0 1u
+CAC TIAO G1I 22n
+RBI G1I VMID 2.2k
+* ---- four x3.2 non-inverting stages; gain leg returned through 47 nF so DC gain = 1 (HPF ~3.4 kHz per stage)
+XG1 G1I G1N V3A 0 G1O OPA365
+RF1 G1O G1N 2.2k
+RG1 G1N G1C 1k
+CG1 G1C 0 47n
+XG2 G1O G2N V3A 0 G2O OPA365
+RF2 G2O G2N 2.2k
+RG2 G2N G2C 1k
+CG2 G2C 0 47n
+XG3 G2O G3N V3A 0 G3O OPA365
+RF3 G3O G3N 2.2k
+RG3 G3N G3C 1k
+CG3 G3C 0 47n
+XG4 G3O G4N V3A 0 G4O OPA365
+RF4 G4O G4N 2.2k
+RG4 G4N G4C 1k
+CG4 G4C 0 47n
+* ---- anti-alias RC into MS9280 AIN (CIN ~1 pF)
+RAA G4O AIN 62
+CAA AIN 0 330p
+CADC AIN 0 1p
+RBRK S NINV 1m
+.ac dec 100 100 100Meg
+.options noopiter
+.meas AC zc0 FIND mag(V(ain)) AT 200k
+.meas AC ch_f3 WHEN mag(V(ain))=zc0/sqrt(2) FALL=1
+.end

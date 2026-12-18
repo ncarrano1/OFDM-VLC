@@ -1,0 +1,19 @@
+* ofdm_vlc LED driver: large-signal step (0 -> full scale = 55 mA/LED, worst-case code step) and settling
+.include /Users/nicholascarrano/KiCad/ofdm_vlc/sim/models/OPA365.lib
+.include /Users/nicholascarrano/KiCad/ofdm_vlc/sim/led_driver_core.inc
+.param VBUS=table(CORNER,1,4.6,2,5.0,3,5.25)
+.param ISLED=table(CORNER,1,5.5e-22,2,6.06e-17,3,4.18e-16)
+.param CC=22p RB=22
+.step param CORNER list 1 3
+* DAC updates every 100 ns (10 MSPS); a full-scale step held for 1 us each way
+IDAC 0 DAC PULSE(0 4.79m 1u 2n 2n 1u 2u)
+RBRK FB NINV 1m
+.options noopiter
+.tran 0 4u 0 1n
+.meas TRAN imax MAX I(VSENSE) FROM 1u 2u
+.meas TRAN ifinal AVG I(VSENSE) FROM 1.8u 2u
+.meas TRAN imin MIN I(VSENSE) FROM 2u 3u
+.meas TRAN t10 WHEN I(VSENSE)=0.022 RISE=1
+.meas TRAN t90 WHEN I(VSENSE)=0.198 RISE=1
+.meas TRAN trise PARAM t90-t10
+.end

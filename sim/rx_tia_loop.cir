@@ -1,0 +1,15 @@
+* ofdm_vlc TIA loop gain T = -V(S)/V(NINV), loop broken at OPA2365 ch B -IN
+* LBRK keeps DC closed; CBRK injects AC at -IN; CPIN replicates the -IN pin capacitance on the summing node.
+.include /Users/nicholascarrano/KiCad/ofdm_vlc/sim/models/OPA365.lib
+.include /Users/nicholascarrano/KiCad/ofdm_vlc/sim/rx_core.inc
+.param IPHDC=4u IAC=0
+.param CFA=10p CFB=22p
+* Cf = 10p + 22p in series = 6.9 pF (chosen; 12p+12p, 15p+15p, 12p+22p also simulated, see design_notes.md)
+.step param CPD list 25p 30p 40p
+LBRK S NINV 1k
+CBRK NINV INJ 1k
+VINJ INJ 0 AC 1
+CPIN S 0 6p
+.options noopiter
+.ac dec 200 10k 300Meg
+.end

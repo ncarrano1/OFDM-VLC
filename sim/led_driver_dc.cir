@@ -1,0 +1,13 @@
+* ofdm_vlc LED driver: DC transfer and transistor dissipation over the full DAC range
+.include /Users/nicholascarrano/KiCad/ofdm_vlc/sim/models/OPA365.lib
+.include /Users/nicholascarrano/KiCad/ofdm_vlc/sim/led_driver_core.inc
+.param VBUS=table(CORNER,1,4.6,2,5.0,3,5.25)
+.param ISLED=table(CORNER,1,5.5e-22,2,6.06e-17,3,4.18e-16)
+.param CC=22p RB=22
+.step param CORNER 1 3 1
+IDAC 0 DAC DC 0
+RBRK FB NINV 1m
+.options noopiter
+* sweep to 5.24 mA = 60 mA per LED
+.dc IDAC 0 5.24m 0.02m
+.end

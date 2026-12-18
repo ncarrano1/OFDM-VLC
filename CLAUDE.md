@@ -14,7 +14,8 @@ Goals:
 - Carry live video (H.264 over UDP), live audio and text messages between two computers.
 - Measure bit error rate (pre- and post-FEC) and show constellation / per-subcarrier SNR on the RX host.
 - ~10 MSPS each way, ~5 MHz of OFDM bandwidth.
-- No external optics. Expected range: ~16 Mbps at 1.7 m (64-QAM) down to ~2.6 Mbps at 4.3 m (BPSK).
+- No external optics. Expected range (Phase 2 sim, LED is 20 cd @60 mA not 95 cd): SNR ~24.5 dB at 1.0 m, 15 dB at 1.7 m,
+  9 dB at 2.5 m -> 64-QAM to ~1.1 m, 16-QAM ~1.6 m, QPSK ~2.3 m, BPSK ~2.7 m (+/-3 dB). See docs/design_notes.md.
 - **Minimum cost. Every part assembled by JLCPCB** (Economic PCBA: all SMD, top side only).
 
 ## Architecture
@@ -42,7 +43,7 @@ These are the ONLY extended parts allowed (10). Everything else must come from t
 | 3 | 24 MHz crystal (pick an in-stock 3225 part) | TBD | HSE for the H750, also feeds the USB3300 |
 | 4 | MS9708 (TSSOP-28) | C1509022 | 8-bit 125 MSPS current-output DAC (AD9708 pin-compatible) |
 | 5 | MS9280 (SSOP-28) | C1509021 | 10-bit 35 MSPS ADC (AD9280 pin-compatible) |
-| 6 | OPA2365AIDR (SOIC-8) | C130011 | Dual 50 MHz CMOS op-amp: ch A LED driver, ch B TIA |
+| 6 | OPA2365AIDR (SOIC-8) | C130011 | Dual 50 MHz CMOS op-amp, qty 3: #1 ch A LED driver, ch B TIA; #2/#3 RX gain stages |
 | 7 | JNJ-LTJR0106W15/14mil/620-630NM (2835) | C7500163 | Red LED, 15 deg beam, 60 mA max. Qty 4 |
 | 8 | BPW 34 S (SMD) | C2900590 | PIN photodiode, 7.5 mm^2 |
 | 9 | USB-C 16-pin USB 2.0 receptacle (pick in-stock) | TBD | Host connection |
@@ -79,18 +80,20 @@ Cost rules:
   before the DAC latching edge.
 - DAC full-scale current set by RSET; differential current into resistors to make a voltage. Reconstruction
   low-pass filter ~6 to 7 MHz (3rd order, Basic passives).
-- LED driver: OPA2365 ch A + MMBT2222A + emitter sense resistor as a voltage-to-current converter.
-  4 LEDs in parallel, each with its own ballast resistor, powered from VBUS through a ferrite + bulk cap.
-  Bias ~120 mA total (30 mA per LED), modulation 0 to 240 mA (<= 60 mA per LED, never exceed).
-- Keep MMBT2222A dissipation <= 150 mW (SOT-23 is rated 300 mW): add a collector-side dropping resistor
-  (~8 ohm, 1206) and size it in LTspice.
+- LED driver: OPA2365 ch A driving 4x MMBT2222A (one per LED, decided Phase 2), each with its own 10 ohm emitter
+  sense resistor and 12 ohm collector dropping resistor; feedback = average of the 4 emitters. LEDs powered from
+  VBUS through a ferrite + bulk cap. 18k keep-alive from 3V3_A keeps ~2 mA per LED at DAC code 0.
+  Bias ~120 mA total (30 mA per LED), modulation up to 220 mA (<= 60 mA per LED, never exceed).
+- Keep each MMBT2222A's dissipation <= 150 mW (SOT-23 is rated 300 mW). Simulated <= 117 mW worst case.
 - Small-signal bandwidth DAC to LED current >= 5 MHz, stable with >= 45 deg phase margin. Verify in LTspice.
 
 ### RX chain
 - BPW34S reverse-biased (~3 V). Expect ~25 to 40 pF at that bias.
 - TIA on OPA2365 ch B: Rf ~4.7 k, Cf chosen for flat response to >= 5 MHz and >= 45 deg phase margin. Verify in LTspice.
 - TIA output: DC path to an H750 internal ADC pin (received-light readout for aiming); AC path through a coupling cap,
-  biased to the MS9280 mid-scale, through an anti-alias RC (~8 MHz) into the ADC (2 Vpp input range).
+  then 4 non-inverting x3.2 gain stages on two more OPA2365 (decided Phase 2; ~40 dB needed so TIA noise, not the ADC,
+  dominates), biased to the MS9280 mid-scale (1.65 V), through an anti-alias RC (~8 MHz) into the ADC
+  (1 Vpp "middle" mode, 1.15..2.15 V).
 - MS9280 outputs D0..D9 to the H750 DCMI data pins, ADC clock = DCMI PIXCLK = timer output.
   Check how DCMI HSYNC/VSYNC must be handled for continuous capture; if DCMI turns out unsuitable, fall back to
   timer-triggered DMA from a GPIO port and tell Nick.

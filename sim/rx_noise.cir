@@ -1,0 +1,10 @@
+* ofdm_vlc RX noise: output noise at ADC AIN and input-referred photocurrent noise (A/rtHz)
+* Photodiode shot noise from ambient light is added analytically in tools/analyze_rx.py (LTspice current sources are noiseless).
+.include /Users/nicholascarrano/KiCad/ofdm_vlc/sim/models/OPA365.lib
+.include /Users/nicholascarrano/KiCad/ofdm_vlc/sim/rx_core.inc
+.param IPHDC=4u IAC=1 CFA=10p CFB=22p
+.step param CPD list 25p 30p 40p
+RBRK S NINV 1m
+.options noopiter
+.noise V(ain) IPH dec 100 1k 50Meg
+.end

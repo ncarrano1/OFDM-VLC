@@ -1,0 +1,19 @@
+* ofdm_vlc RX: closed-loop transimpedance (TIA alone and full chain to ADC AIN) vs feedback cap and PD capacitance
+.include /Users/nicholascarrano/KiCad/ofdm_vlc/sim/models/OPA365.lib
+.include /Users/nicholascarrano/KiCad/ofdm_vlc/sim/rx_core.inc
+.param IPHDC=4u IAC=1
+.param CFA=10p CFB=22p
+* Cf = 10p + 22p in series = 6.9 pF (chosen; 12p+12p, 15p+15p, 12p+22p also simulated, see design_notes.md)
+.step param CPD list 25p 30p 40p
+RBRK S NINV 1m
+.options noopiter
+.ac dec 100 100 100Meg
+.meas AC zt0 FIND mag(V(tiao)) AT 200k
+.meas AC tia_f3 WHEN mag(V(tiao))=zt0/sqrt(2) FALL=1
+.meas AC tia_pk MAX mag(V(tiao))/zt0
+.meas AC zc0 FIND mag(V(ain)) AT 200k
+.meas AC ch_f3 WHEN mag(V(ain))=zc0/sqrt(2) FALL=1
+.meas AC ch_hp WHEN mag(V(ain))=zc0/sqrt(2) RISE=1
+.meas AC ch_5m FIND mag(V(ain))/zc0 AT 5Meg
+.meas AC ch_pk MAX mag(V(ain))/zc0
+.end

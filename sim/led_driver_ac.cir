@@ -1,0 +1,18 @@
+* ofdm_vlc LED driver: closed-loop small-signal response, DAC current -> total LED current
+.include /Users/nicholascarrano/KiCad/ofdm_vlc/sim/models/OPA365.lib
+.include /Users/nicholascarrano/KiCad/ofdm_vlc/sim/led_driver_core.inc
+* corner 1: VBUS 4.6 V + VF max (headroom); 2: 5.0 V typ; 3: 5.25 V + VF low (dissipation)
+.param VBUS=table(CORNER,1,4.6,2,5.0,3,5.25)
+.param ISLED=table(CORNER,1,5.5e-22,2,6.06e-17,3,4.18e-16)
+.param CC=22p RB=22
+.step param CORNER 1 3 1
+* bias: DAC at mid-scale (2.53 mA; 4.79 mA = full scale) -> 0.3 V -> 30 mA per LED
+IDAC 0 DAC DC 2.53m AC 1
+RBRK FB NINV 1m
+.options noopiter
+.ac dec 100 10k 100Meg
+.meas AC g0 FIND mag(I(VSENSE)) AT 100k
+.meas AC f3db WHEN mag(I(VSENSE))=g0/sqrt(2) FALL=1
+.meas AC g5m FIND mag(I(VSENSE))/g0 AT 5Meg
+.meas AC peak MAX mag(I(VSENSE))/g0
+.end

@@ -1,0 +1,37 @@
+## LED driver
+- AC VBUS 4.6 V, VF max: DC gain 43.2 A/A, -3 dB at 6.62 MHz, -0.68 dB at 5 MHz, peak 0.01 dB
+- AC VBUS 5.0 V, VF typ: DC gain 43.2 A/A, -3 dB at 6.62 MHz, -0.68 dB at 5 MHz, peak 0.01 dB
+- AC VBUS 5.25 V, VF low: DC gain 43.2 A/A, -3 dB at 6.62 MHz, -0.68 dB at 5 MHz, peak 0.01 dB
+- Loop code 0 (2 mA/LED), VBUS 4.6 V, VF max: crossover 28.3 MHz, PM 84.7 deg, GM 23.3 dB
+- Loop code 0 (2 mA/LED), VBUS 5.25 V, VF low: crossover 28.3 MHz, PM 84.6 deg, GM 23.1 dB
+- Loop bias (30 mA/LED), VBUS 4.6 V, VF max: crossover 35.1 MHz, PM 70.4 deg, GM 23.7 dB
+- Loop bias (30 mA/LED), VBUS 5.25 V, VF low: crossover 35.1 MHz, PM 70.3 deg, GM 23.7 dB
+- Loop full scale (55 mA/LED), VBUS 4.6 V, VF max: crossover 35.7 MHz, PM 71.4 deg, GM 24.5 dB
+- Loop full scale (55 mA/LED), VBUS 5.25 V, VF low: crossover 35.7 MHz, PM 71.4 deg, GM 24.6 dB
+- DC VBUS 4.6 V, VF max: per-LED 2.0 mA at code 0, 29.2 mA at bias, 53.7 mA at full scale; Vce min 0.83 V; P_Q 44 mW at bias, 48 mW max
+- DC VBUS 5.0 V, VF typ: per-LED 2.0 mA at code 0, 29.3 mA at bias, 53.7 mA at full scale; Vce min 1.83 V; P_Q 73 mW at bias, 98 mW max
+- DC VBUS 5.25 V, VF low: per-LED 2.0 mA at code 0, 29.3 mA at bias, 53.7 mA at full scale; Vce min 2.18 V; P_Q 83 mW at bias, 117 mW max
+- Step 0 -> full scale, VBUS 4.6 V, VF max: peak 59.3 mA per LED, final 53.8 mA
+- Step 0 -> full scale, VBUS 5.25 V, VF low: peak 59.2 mA per LED, final 53.8 mA
+
+## RX chain
+- TIA loop, C_PD 25 pF: crossover 9.7 MHz, PM 63.6 deg, GM 34.8 dB
+- TIA loop, C_PD 30 pF: crossover 8.8 MHz, PM 61.5 deg, GM 35.9 dB
+- TIA loop, C_PD 40 pF: crossover 7.4 MHz, PM 57.8 deg, GM 37.6 dB
+- AC C_PD 25 pF: TIA 4700 ohm, -3 dB 6.56 MHz, peak 0.00 dB | chain 493 kohm (113.9 dBohm), passband 8.4 kHz .. 6.26 MHz, -1.41 dB at 5 MHz, peak 0.01 dB
+- AC C_PD 30 pF: TIA 4700 ohm, -3 dB 6.56 MHz, peak 0.02 dB | chain 493 kohm (113.9 dBohm), passband 8.4 kHz .. 6.29 MHz, -1.21 dB at 5 MHz, peak 0.08 dB
+- AC C_PD 40 pF: TIA 4701 ohm, -3 dB 6.43 MHz, peak 0.29 dB | chain 493 kohm (113.9 dBohm), passband 8.4 kHz .. 6.23 MHz, -0.89 dB at 5 MHz, peak 0.37 dB
+- Noise C_PD 25 pF (40 kHz..4.5 MHz): circuit 7.69 nA rms (spot 2.65 pA/rtHz @1 MHz, 4.85 @4 MHz), ambient shot 2.39 nA, ADC 2.42 nA -> total 8.41 nA rms input-referred; circuit noise at AIN 3.67 mV rms vs ADC 1.26 mV rms
+- Noise C_PD 30 pF (40 kHz..4.5 MHz): circuit 8.25 nA rms (spot 2.71 pA/rtHz @1 MHz, 5.32 @4 MHz), ambient shot 2.39 nA, ADC 2.41 nA -> total 8.92 nA rms input-referred; circuit noise at AIN 4.00 mV rms vs ADC 1.26 mV rms
+- Noise C_PD 40 pF (40 kHz..4.5 MHz): circuit 9.45 nA rms (spot 2.83 pA/rtHz @1 MHz, 6.30 @4 MHz), ambient shot 2.39 nA, ADC 2.39 nA -> total 10.04 nA rms input-referred; circuit noise at AIN 4.75 mV rms vs ADC 1.26 mV rms
+- Large signal: 0.9 uA peak at 1 MHz on 4 uA ambient -> AIN 1.202..2.103 V (ADC span 1.15..2.15 V); TIA output 1.958 V DC
+
+## SNR vs distance (C_PD 30 pF, simulated noise + ambient shot + ADC)
+- 0.8 m: signal  234.8 nA rms, SNR  28.4 dB
+- 1.0 m: signal  150.3 nA rms, SNR  24.5 dB
+- 1.2 m: signal  104.4 nA rms, SNR  21.4 dB
+- 1.5 m: signal   66.8 nA rms, SNR  17.5 dB
+- 1.7 m: signal   52.0 nA rms, SNR  15.3 dB
+- 2.0 m: signal   37.6 nA rms, SNR  12.5 dB
+- 2.5 m: signal   24.0 nA rms, SNR   8.6 dB
+- 3.0 m: signal   16.7 nA rms, SNR   5.4 dB
