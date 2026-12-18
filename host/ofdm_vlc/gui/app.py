@@ -101,7 +101,7 @@ def gui_main(board_factory: Optional[Callable] = None, sim: bool = False, screen
     """One window. sim=True: a simulated board with a simulated peer that transmits BER-test frames
     (16-QAM, conv r=1/2), echoes chat messages and receives files."""
     ensure_offscreen(bool(screenshot))
-    qapp()
+    app = qapp()  # keep this reference: an unreferenced QApplication is destroyed at once, and the window aborts
     from ..apps.chat import ChatApp
     from ..apps.files import FileApp
     from .main_window import NodeWindow
