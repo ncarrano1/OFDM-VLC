@@ -17,18 +17,19 @@ def find(node, key):
 def val(node, key):
     r = find(node, key)
     return r[0][1] if r else None
-root = parse(open(sys.argv[1]).read())
-comps = find(find(root, 'components')[0], 'comp')
-nets = find(find(root, 'nets')[0], 'net')
-print(f'{len(comps)} components, {len(nets)} nets')
-bad = []
-for n in nets:
-    nodes = [(val(x, 'ref'), val(x, 'pin')) for x in find(n, 'node')]
-    if len(nodes) < 2:
-        bad.append((val(n, 'name'), nodes))
-print('nets with < 2 nodes:', bad if bad else 'none')
-if len(sys.argv) > 2:
+if __name__ == '__main__':
+    root = parse(open(sys.argv[1]).read())
+    comps = find(find(root, 'components')[0], 'comp')
+    nets = find(find(root, 'nets')[0], 'net')
+    print(f'{len(comps)} components, {len(nets)} nets')
+    bad = []
     for n in nets:
-        name = val(n, 'name')
-        if any(k in name for k in sys.argv[2].split(',')):
-            print(name, [(val(x, 'ref'), val(x, 'pin')) for x in find(n, 'node')])
+        nodes = [(val(x, 'ref'), val(x, 'pin')) for x in find(n, 'node')]
+        if len(nodes) < 2:
+            bad.append((val(n, 'name'), nodes))
+    print('nets with < 2 nodes:', bad if bad else 'none')
+    if len(sys.argv) > 2:
+        for n in nets:
+            name = val(n, 'name')
+            if any(k in name for k in sys.argv[2].split(',')):
+                print(name, [(val(x, 'ref'), val(x, 'pin')) for x in find(n, 'node')])

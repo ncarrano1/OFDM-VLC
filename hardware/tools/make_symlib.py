@@ -85,12 +85,15 @@ ms9280 = s
 # ---------------- USB3300-EZK (pin-type fix) ----------------
 # Stock symbol marks VDD1.8 pins 15 and 26 both power_out; the datasheet requires them tied together,
 # which ERC flags as output-to-output. Pin 15 becomes power_in. REG_EN (31) is a strap input tied to 3V3.
+# VBUS (4) is an analog sense input (via R5), not a supply: passive.
 s = get_symbol('Interface_USB.kicad_sym', 'USB3300-EZK')
 for start, b, num in sorted(pins_of(s), key=lambda t: -t[0]):
     if num == '15':
         s = s[:start] + b.replace('(pin power_out', '(pin power_in', 1) + s[start + len(b):]
     if num == '31':
         s = s[:start] + b.replace('(pin bidirectional', '(pin input', 1) + s[start + len(b):]
+    if num == '4':
+        s = s[:start] + b.replace('(pin power_in', '(pin passive', 1) + s[start + len(b):]
 usb3300 = s
 
 hdr = '(kicad_symbol_lib\n\t(version 20251024)\n\t(generator "ofdm_vlc_make_symlib")\n\t(generator_version "10.0")\n'
