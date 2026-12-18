@@ -13,3 +13,13 @@ _autosave-*
 *.net
 # TI OPA365 SPICE model: not redistributed, download it from ti.com
 sim/models/OPA365.lib
+# Firmware build output
+firmware/build/
+firmware/build-*/
+# Python
+__pycache__/
+*.pyc
+.pytest_cache/
+# User guide build intermediates
+docs/user_guide/guide.html
+docs/user_guide/img/fec/*_log.txt

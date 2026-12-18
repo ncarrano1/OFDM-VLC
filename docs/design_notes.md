@@ -446,3 +446,36 @@ parts: U1, U2, U3, U4, U5/U8/U9 (one part number), D1..D4, D5, J1, J2, Y1.
 **JLCPCB drafts.** The upload saved two quote drafts in Nick's account (Projects > Quotes, both named
 "ofdm_vlc_gerbers"). The later one (02:21) has the final files. The earlier one (02:16) still has the old LED
 footprint and D5 rotation; delete it or ignore it.
+
+## Phase 6: firmware and host software (2026-12-18, before the boards arrived)
+
+**Firmware** (`firmware/`, `firmware/README.md` has the bring-up checklist)
+- GNU make (CMakeLists.txt builds the same image) + Homebrew arm-none-eabi-gcc 16.2 (no newlib: own
+  `memcpy`/`printf`); vendored ST cmsis-device-h7 v1.10.8,
+  Arm CMSIS 5.9.0 Core, TinyUSB 0.21.0. 22.8 KB of 128 KB flash, zero warnings.
+- Clocks: PLL1 960 MHz VCO -> 480 MHz (rev V, VOS0 via ODEN); rev Y parts fall back to 400 MHz (timers 200 MHz,
+  rates still 200 MHz / N). MCO1 = HSE /1 for the USB3300. The USB3300 is held in reset until MCO1 runs.
+- USB: the OTG_HS core reset is tried with a timeout before TinyUSB starts (it hangs without the ULPI clock); the
+  ULPI clock is also measured with TIM2_ETR on PA5 (advisory). Full-speed fallback keeps the ULPI PHY
+  (DCFG.DSPD = 01); limiting TinyUSB to full speed would select the internal FS PHY, which is not wired.
+- DAC latch timing: TIM15 PWM mode 2 with the DMA on the update event. A byte written L ns after the update is
+  latched by the next rising edge if `phase*4.17 + 1.5 < L < T + phase*4.17 - 2` ns (MS9708 setup 2 ns, hold
+  1.5 ns). Automatic phase = clamp(12 - N/2, 2, N - 2) ticks centres the window on ~50 ns of DMA latency:
+  10..106 ns at 10 MSPS, 26..73 ns at 20 MSPS. Measure L with the SQUARE pattern on the bench.
+- DMA: TX DMA1 stream 0 (FIFO on, byte writes to `GPIOD->ODR`), RX DMA2 stream 1 (DCMI, INCR4 bursts), both
+  double-buffered over rings in AXI SRAM. D-cache off (no cache maintenance anywhere); I-cache on.
+- DCMI free-running capture: HSPOL = 1 with HSYNC pulled low, VSPOL = 1 with RX_GATE high = blanking; RX_GATE falling
+  starts one endless frame. On a DCMI overrun the ISR re-pulses RX_GATE.
+- TX refuses to start unless the USB-C CC voltage advertises >= 1.5 A (override with the force bit).
+- `firmware/tools/check_pins.py` checks all 45 firmware pins and AFs against this pinout and the KiCad netlist.
+
+**Host software** (`host/`, see `host/DESIGN.md` and `docs/user_guide.pdf`)
+- Anaconda Python 3.9 (x86_64 under Rosetta); libusb through ctypes, falling back to the universal libusb inside
+  STM32CubeProgrammer (Homebrew's is arm64 only).
+- PHY: DCO-OFDM, N = 256, CP 32, subcarriers 3..116, 9 pilots, 105 data; frame overhead 1472 samples; 11 FEC schemes
+  (none, repetition, Hamming, convolutional 1/2..3/4, LDPC 1/2..5/6, RS+conv). Real time on this Mac up to
+  16-QAM r=1/2 at 10 MSPS; 64-QAM decodes at ~6 MSPS.
+- **Finding:** through the full modem and channel model, the default TX level (rms 36 codes around code 128) gives
+  ~19 dB SNR at 1.0 m and ~10 dB at 1.7 m, about 4-5 dB under the link-budget table above. The table assumed OFDM
+  rms = DC/3 (rms 36/128 is DC/3.6, -1.6 dB), and the model adds noise folding above 5 MHz and the analog
+  roll-off. Raising the TX level gains SNR until clipping dominates; tune it on the bench.

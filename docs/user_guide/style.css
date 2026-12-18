@@ -1,0 +1,70 @@
+/* Print stylesheet for the OFDM-VLC user guide (rendered to PDF by headless Chrome). */
+@page {
+  size: Letter;
+  margin: 17mm 16mm 18mm 16mm;
+  @bottom-left { content: "OFDM-VLC user guide"; font: 8pt -apple-system, Helvetica, sans-serif; color: #888; }
+  @bottom-right { content: "Page " counter(page) " of " counter(pages); font: 8pt -apple-system, Helvetica, sans-serif; color: #888; }
+}
+@page :first { @bottom-left { content: none; } @bottom-right { content: none; } }
+
+:root { --accent: #b03a2e; --ink: #1d2327; --muted: #5f6b73; --line: #d9dee2; --code-bg: #f4f6f8; }
+html { font: 10.2pt/1.45 -apple-system, "Helvetica Neue", Helvetica, Arial, sans-serif; color: var(--ink); }
+body { margin: 0; }
+
+h1, h2, h3, h4 { color: var(--ink); line-height: 1.2; break-after: avoid; }
+h1 { font-size: 21pt; color: var(--accent); margin: 0 0 10pt; padding-bottom: 5pt; border-bottom: 2px solid var(--accent);
+     break-before: page; }
+h2 { font-size: 14pt; margin: 18pt 0 6pt; }
+h3 { font-size: 11.5pt; margin: 13pt 0 4pt; }
+h4 { font-size: 10.5pt; margin: 10pt 0 3pt; color: var(--muted); }
+p, li { orphans: 3; widows: 3; }
+p { margin: 0 0 7pt; }
+ul, ol { margin: 0 0 8pt; padding-left: 18pt; }
+li { margin: 2pt 0; }
+a { color: var(--accent); text-decoration: none; }
+strong { color: #000; }
+
+code { font: 8.8pt/1.35 "SF Mono", Menlo, Consolas, monospace; background: var(--code-bg); padding: 0.5pt 2.5pt; border-radius: 2pt; }
+pre { background: var(--code-bg); border-left: 3px solid var(--accent); padding: 6pt 8pt; margin: 4pt 0 9pt;
+      white-space: pre-wrap; word-break: break-word; break-inside: avoid; border-radius: 2pt; }
+pre code { background: none; padding: 0; font-size: 8.5pt; }
+
+table { border-collapse: collapse; width: 100%; margin: 4pt 0 10pt; font-size: 9pt; break-inside: auto; }
+thead { display: table-header-group; }
+thead:not(:has(th:not(:empty))) { display: none; }   /* key-value tables: header row with only empty cells */
+tr { break-inside: avoid; }
+th { background: #eef1f3; text-align: left; font-weight: 600; }
+th, td { border: 1px solid var(--line); padding: 3pt 5pt; vertical-align: top; }
+
+img { max-width: 100%; }
+figure { margin: 6pt 0 12pt; text-align: center; break-inside: avoid; }
+figure img { max-height: 118mm; }
+figcaption { font-size: 8.6pt; color: var(--muted); margin-top: 3pt; text-align: center; }
+svg { max-width: 100%; height: auto; }
+
+.note, .warn, .tip { border-radius: 3pt; padding: 6pt 9pt; margin: 6pt 0 10pt; break-inside: avoid; font-size: 9.5pt; }
+.note { background: #eef4fb; border-left: 4px solid #2c6fbb; }
+.tip  { background: #eef8f0; border-left: 4px solid #2e8b57; }
+.warn { background: #fdf0ee; border-left: 4px solid var(--accent); }
+.note p:last-child, .warn p:last-child, .tip p:last-child { margin-bottom: 0; }
+
+/* cover */
+.cover { height: 235mm; display: flex; flex-direction: column; justify-content: space-between; break-after: page; }
+.cover .kicker { color: var(--accent); font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; font-size: 10pt; }
+.cover h1.title { font-size: 34pt; border: none; color: var(--ink); margin: 6pt 0 4pt; break-before: avoid; padding: 0; }
+.cover .subtitle { font-size: 14pt; color: var(--muted); margin-bottom: 14pt; }
+.cover img { width: 100%; max-height: 120mm; object-fit: contain; }
+.cover .meta { font-size: 9.5pt; color: var(--muted); border-top: 1px solid var(--line); padding-top: 6pt; }
+
+/* table of contents */
+.toc { break-after: page; }
+.toc h1 { break-before: avoid; }
+.toc ul { list-style: none; padding-left: 0; }
+.toc > ul > li { margin: 5pt 0 2pt; font-weight: 600; }
+.toc ul ul { padding-left: 14pt; font-weight: 400; }
+.toc ul ul li { margin: 1pt 0; font-size: 9.5pt; }
+.toc a { color: var(--ink); }
+
+.two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 10pt; }
+.small { font-size: 8.8pt; color: var(--muted); }
+kbd { font: 8.5pt Menlo, monospace; border: 1px solid #bbb; border-radius: 2pt; padding: 0 3pt; background: #fafafa; }

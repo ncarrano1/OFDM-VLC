@@ -1,0 +1,3 @@
+cmsis-device-h7 277b283ad9ab79ea85ee42920e371b019d7defb0 Fri Nov 13 10:29:49 2026 +0100
+CMSIS_5 2b7495b8535bdcb306dac29b9ded4cfb679d7e5c Mon May 2 12:56:44 2022 +0200
+tinyusb dae3f9a366bfcddbf9dcf1b48d7500286a849539 Tue Jun 30 22:27:27 2026 +0700

@@ -77,13 +77,26 @@ RX: BPW34S photodiode -> OPA2365 TIA -> 3 gain stages -> anti-alias -> MS9280 10
 | `sim/` | LTspice netlists, schematics and result plots for the LED driver and the RX chain |
 | `docs/design_notes.md` | Every calculation and decision, phase by phase: parts, simulations, power budget, layout, fab files, quote |
 | `docs/pinout.md` | STM32H750 pin map and alternate functions, ULPI timing, the ADC-to-DCMI bit order |
-| `firmware/`, `host/` | Not started yet: STM32 firmware, host modem and GUI |
+| `firmware/` | STM32H750 firmware (C, CMake, TinyUSB): USB HS streaming of DAC/ADC samples; `firmware/README.md` has the bring-up checklist |
+| `host/` | Python host software: libusb driver, DCO-OFDM modem with 11 FEC codes, link layer, chat/files/photos/audio/video apps, BER test, FEC lab, live metrics, PyQt5 GUI, command line, and a simulator of the whole optical link |
+| `docs/user_guide.pdf` | User guide: setup, bring-up, the GUI, every application, the FEC lab, metrics, theory, troubleshooting |
 
 ## Status
 
-Hardware rev A is ready to order. `docs/design_notes.md` explains the known layout deviations, with their timing
-analysis: the ULPI clock is longer than DIR/NXT, the 50 Ω width is only partly met, and the ULPI lengths spread
-widely. Firmware and the host modem come next.
+- **Hardware:** rev A ordered from JLCPCB on 2026-12-18. `docs/design_notes.md` explains the known layout
+  deviations and their timing analysis: the ULPI clock is longer than DIR/NXT, the 50 Ω width is only partly met,
+  and the ULPI lengths spread widely.
+- **Firmware:** complete and building clean (22.8 KB of the 128 KB flash), not yet run on hardware.
+- **Host software:** complete, and tested end to end on the built-in simulator of the boards and the optical link.
+  - Text chat, file and photo transfer, live audio and video.
+  - BER test, FEC lab and live metrics.
+- **Next:** the bring-up checklist in `firmware/README.md` when the boards arrive.
+
+Try the whole system without hardware (from `host/`, Anaconda Python):
+
+```bash
+python3 -m ofdm_vlc sim-demo
+```
 
 ## Rebuilding the outputs
 
