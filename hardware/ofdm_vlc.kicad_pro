@@ -183,7 +183,7 @@
         "pcb_color": "rgba(0, 0, 0, 0.000)",
         "priority": 2,
         "schematic_color": "rgba(0, 0, 0, 0.000)",
-        "track_width": 0.4,
+        "track_width": 0.3,
         "tuning_profile": "",
         "via_diameter": 0.6,
         "via_drill": 0.3,
@@ -344,11 +344,51 @@
       },
       {
         "netclass": "LED",
-        "pattern": "Net-(D[1-4]-K)"
+        "pattern": "Net-(D1-K)"
       },
       {
         "netclass": "LED",
-        "pattern": "Net-(Q[1-4]-[CE])"
+        "pattern": "Net-(D2-K)"
+      },
+      {
+        "netclass": "LED",
+        "pattern": "Net-(D3-K)"
+      },
+      {
+        "netclass": "LED",
+        "pattern": "Net-(D4-K)"
+      },
+      {
+        "netclass": "LED",
+        "pattern": "Net-(Q1-C)"
+      },
+      {
+        "netclass": "LED",
+        "pattern": "Net-(Q1-E)"
+      },
+      {
+        "netclass": "LED",
+        "pattern": "Net-(Q2-C)"
+      },
+      {
+        "netclass": "LED",
+        "pattern": "Net-(Q2-E)"
+      },
+      {
+        "netclass": "LED",
+        "pattern": "Net-(Q3-C)"
+      },
+      {
+        "netclass": "LED",
+        "pattern": "Net-(Q3-E)"
+      },
+      {
+        "netclass": "LED",
+        "pattern": "Net-(Q4-C)"
+      },
+      {
+        "netclass": "LED",
+        "pattern": "Net-(Q4-E)"
       },
       {
         "netclass": "USB90",
@@ -383,10 +423,6 @@
         "pattern": "Net-(U1-PA8)"
       },
       {
-        "netclass": "Clock",
-        "pattern": "/MCU/HSE_*"
-      },
-      {
         "netclass": "Analog",
         "pattern": "/RX_Chain/TIA_*"
       },
@@ -397,14 +433,6 @@
       {
         "netclass": "Analog",
         "pattern": "/RX_Chain/VREF_TIA"
-      },
-      {
-        "netclass": "Analog",
-        "pattern": "/RX_Chain/VMID"
-      },
-      {
-        "netclass": "Analog",
-        "pattern": "/RX_Chain/ADC_*"
       },
       {
         "netclass": "Analog",
@@ -424,7 +452,7 @@
       },
       {
         "netclass": "Analog",
-        "pattern": "Net-(C6[2-9]*"
+        "pattern": "Net-(C6*"
       },
       {
         "netclass": "Analog",
@@ -448,7 +476,19 @@
       },
       {
         "netclass": "Analog",
-        "pattern": "Net-(Q[1-4]-B)"
+        "pattern": "Net-(Q1-B)"
+      },
+      {
+        "netclass": "Analog",
+        "pattern": "Net-(Q2-B)"
+      },
+      {
+        "netclass": "Analog",
+        "pattern": "Net-(Q3-B)"
+      },
+      {
+        "netclass": "Analog",
+        "pattern": "Net-(Q4-B)"
       }
     ]
   },
@@ -467,7 +507,13 @@
     "bus_aliases": {},
     "legacy_lib_dir": "",
     "legacy_lib_list": [],
-    "top_level_sheets": []
+    "top_level_sheets": [
+      {
+        "filename": "ofdm_vlc.kicad_sch",
+        "name": "ofdm_vlc",
+        "uuid": "00000000-0000-0000-0000-000000000000"
+      }
+    ]
   },
   "sheets": [],
   "text_variables": {},

@@ -39,12 +39,14 @@ def main():
             for pp in p['poly']:
                 ax.add_patch(Polygon(pp, closed=True, fc=col, ec='none', zorder=3))
         x, y = f['pos']
+        if not (x0 <= x <= x1 and y0 <= y <= y1):
+            continue
         fs = 4.5 if not a.zoom else 7
         ax.text(x, y, f['ref'], color='white', fontsize=fs, ha='center', va='center', zorder=9,
                 fontweight='bold')
     for t in d['tracks']:
         ax.plot([t['a'][0], t['b'][0]], [t['a'][1], t['b'][1]], color=LAYCOL.get(t['layer'], 'w'),
-                lw=t['w'] * 72 * sc / 25.4 * 1.0 * (1 if not a.zoom else 1), solid_capstyle='round', alpha=0.85,
+                lw=t['w'] * 72 * sc, solid_capstyle='round', alpha=0.85,
                 zorder=4 if t['layer'] == 'F.Cu' else 3.5)
     for v in d['vias']:
         ax.add_patch(Circle(v['pos'], v['d'] / 2, fc='#bdbdbd', ec='k', lw=0.2, zorder=6))

@@ -277,3 +277,104 @@ filters the high-frequency part.
 - **Not populated:** D6 USBLC6-2SC6 (footprint only), test points TP1–TP7, holes H1–H4.
 - **USB-C J1 (HRO TYPE-C-31-M-12):** four plated shell tabs, through-hole in the footprint. JLCPCB lists this part as SMT.
   Confirm the assembly type is still SMT when ordering, so the order doesn't fall back to Standard PCBA.
+
+## Phase 4: layout (2026-12-18)
+
+Board `hardware/ofdm_vlc.kicad_pcb`: 60 × 50 mm, 4 layers, 1.6 mm, JLC04161H-7628, 4× M3 (NPTH) in the corners,
+all parts on the top side. Renders: `docs/layout/board_top.png`, `board_bottom.png`, `placement.png`.
+
+**Stackup and widths** (JLCPCB impedance calculator, JLC04161H-7628, L1 over L2, 7628 prepreg 0.2104 mm, er 4.4)
+
+| Layer | Use |
+|---|---|
+| L1 F.Cu | signals + parts, GND pour |
+| L2 In1.Cu | solid GND plane |
+| L3 In2.Cu | solid +3V3 plane (no splits, so B.Cu signals have an unbroken reference) |
+| L4 B.Cu | signals, GND pour |
+
+| Net class | Track / clearance | Nets |
+|---|---|---|
+| Default | 0.20 / 0.15 | digital, ADC reference nodes (DC, decoupled) |
+| ULPI50 | 0.36 (50 Ω) / 0.15 | ULPI; 0.25 mm at the 0.5 mm-pitch escapes |
+| USB90 | 0.29 / 0.21 gap (90 Ω diff.) | USB D+/D− |
+| Clock | 0.25 / 0.20 | DAC_CLK, ADC_CLK, MCO_24M |
+| Analog | 0.25 / 0.20 | TIA, gain stages, DAC output and filter, LED feedback/drive |
+| Power | 0.30 / 0.20 | +3.3VA, PHY 1.8 V rails, VCAP |
+| LED | 0.60 / 0.20 | VLED, LED cathodes, collector/emitter nodes |
+| VBUS | 0.80 / 0.20 | VBUS, VBUS_A |
+| GND | 0.40 / 0.15 | GND stubs |
+
+Custom rules (`ofdm_vlc.kicad_dru`): solid zone connections (no thermal reliefs), 0.3 mm copper to edge,
+and a 0.5 mm keep-away for other nets' tracks and vias around the TIA input node.
+
+**Floor plan**
+- TX at the left end: 2×2 LED cluster with the anodes on a VLED pour, 4 driver channels, U5.
+- DAC at the top-left of the MCU, analog side facing the TX end; reconstruction filter between them.
+- MCU in the centre.
+- ADC right of the MCU; RX chain on the right. Photodiode to LED cluster: 40 mm.
+- USB-C on the bottom edge with the USB3300 between it and the MCU; regulators on either side.
+
+**Planes and power**
+- Every top-side GND pad has its own via (196 GND vias).
+- The MCU VSS pins tie inward to a GND pour under the package, which has 9 vias.
+- The VDD pins get +3V3 plane vias inside the pin ring.
+- USB3300 exposed pad: 3×3 via array.
+- Pours: GND on F.Cu and B.Cu with 68 stitching vias; +3V3 pour with thermal vias on the U6 tab; +3.3VA on the U7 tab.
+- 349 vias in total (0.3 mm drill: JLCPCB's no-extra-cost size).
+
+**Critical routing (hand-placed, `tools/pcbgen/fanout.py`)**
+
+*USB 2.0*
+- Straight 5.6 mm 0.29/0.21 run from U2 DP/DM into J1 A6/A7.
+- B6 is joined behind the pad row; B7 reaches A7 through one B.Cu hop.
+- The DNP USBLC6 (D6) sits beside the pair and bridges pads 1-6 / 3-4.
+
+*ULPI*
+- Hand-routed escape: D1/D2 drop straight down; D3/D4 make a nested L under the unused bottom pins.
+- CK/STP/DIR/NXT fan out at 45° from the USB3300's right side into a via row. D0/D5/D6/D7 escape to vias.
+- Lengths (mm): CK 37.2, D0 12.2, D1 3.3, D2 3.3, D3 8.0, D4 8.0, D5 13.1, D6 14.7, D7 44.1, DIR 31.6, NXT 28.4, STP 43.1.
+
+*DAC bus PD0..PD7*
+- Nested 45° fan from the MCU top edge to the MS9708, D7 innermost, 0.2 mm.
+
+*ADC bus*
+- Planar thanks to the Phase 4 bit swap (`docs/pinout.md`). D0..D2 cross over ULPI_D7 and run on B.Cu under the DAC bus.
+
+*TIA input node*
+- 9.0 mm: photodiode → U8 pin 2 → Rf/Cf, all on the input side of the op-amp.
+- TIA_OUT leaves on the other side (under the SOIC body to the gain stage, over the top of the cluster to R54/TP6).
+
+*Clocks*
+- DAC_CLK 9.5 mm (PE5 next to the DAC). ADC_CLK 33.7 mm, which includes one short top-layer hop inside the MCU core pour.
+- MCO_24M 33.8 mm.
+
+**Autorouting.** Everything else was autorouted with Freerouting 2.4.1 (F.Cu/B.Cu only) and finished by
+`tools/pcbgen/maze.py`, a small grid router with rip-up. Final hand fixes are in `fix_left.py`, `fix_refs.py` and
+`fix_tia.py`. Pipeline: `tools/pcbgen/build_pcb.sh place|fanout|maze|route|finish|post`.
+The committed board is that pipeline plus the hand fixes; a fresh rebuild reproduces the hand-placed parts exactly,
+but the autorouted parts will differ.
+
+**Layout-driven changes to the schematic** (all ERC 0/0, connectivity re-baselined in `tools/ref/golden_phase3.net`)
+- DAC_CLK TIM1_CH1/PE9 → TIM15_CH1/PE5; DAC_SLEEP → PC13.
+- ADC → DCMI bit swap D0..D9 → DCMI 5,6,7,9,4,8,3,2,1,0, undone on the host with a LUT (approved by Nick).
+
+**Placement moves made while routing**
+- C27, C81, R54 and C65 turned or moved to free the left-edge MCU pins, the ADC reference caps and the TIA node.
+
+**DRC: 0 errors, 0 unconnected, 0 dangling.** Remaining warnings (waived, silkscreen only):
+- 14 × silk clipped by solder mask: the fab removes silk over pads.
+- 12 × silk overlap: refdes touching a neighbour outline.
+- 4 × silk at the board edge: the USB-C outline and edge refdes.
+
+**Known deviations, for Nick to decide before ordering**
+1. **ULPI_CK (37.2 mm) is longer than DIR (31.6) and NXT (28.4).** The Phase 1 rule was CK ≤ DIR/NXT (hold margin).
+   The excess is 37–58 ps. The PC2_C/PC3_C analog switch on DIR/NXT adds about 2 ns
+   (ST's 4.5 vs 2.5 ns setup figures), so hold should still close, but the rule is not met as written.
+   Fix: re-route CK through the U2 corner (about 15 mm is possible), or add 10 mm of serpentine to DIR/NXT.
+2. **ULPI width:** 0.36 mm (50 Ω) on 33 of 140 segments; the rest stay 0.25 mm (≈59 Ω) where the 0.5 mm-pitch escapes
+   and the congestion around the USB3300 leave no room. All lines are < 45 mm at 60 MHz (≈1 ns edges), so the
+   mismatch is a small reflection, not a timing issue.
+3. **ULPI length spread is 40.7 mm** (target ~10 mm). PB5 (D7) is the only ULPI_D7 pin on LQFP100 and sits on the
+   top edge (Phase 1). 40 mm ≈ 0.27 ns of skew, inside the 2.2 ns MCU→PHY budget.
+4. **VBUS is autorouted** (81 mm of 0.5–0.8 mm track, mostly on B.Cu). Worst-case drop is < 10 mV.
+   Cosmetic only; a hand-routed trunk would be tidier.

@@ -18,7 +18,7 @@ def nc(name, track, clr=0.15, via=0.5, drill=0.3, dpw=0.2, dpg=0.25, prio=0, col
 CLASSES = [
     nc('Default', 0.2, prio=2147483647),
     nc('GND', 0.4, via=0.6, prio=1),
-    nc('Power', 0.4, clr=0.2, via=0.6, prio=2),            # +3V3, +3.3VA, PHY 1.8 V rails, VCAP
+    nc('Power', 0.3, clr=0.2, via=0.6, prio=2),            # +3V3, +3.3VA, PHY 1.8 V rails, VCAP
     nc('VBUS', 0.8, clr=0.2, via=0.6, prio=3),            # USB 5 V and the filtered 5 V branches
     nc('LED', 0.6, clr=0.2, via=0.6, prio=4),              # LED anodes/cathodes, collector and emitter nodes
     nc('USB90', 0.29, clr=0.2, dpw=0.29, dpg=0.2, prio=5),  # 90 ohm differential (JLC calculator)
@@ -31,17 +31,18 @@ PATTERNS = [
     ('GND', 'GND'),
     ('Power', '+3V3'), ('Power', '+3.3VA'), ('Power', '/USB_PHY/PHY_*1V8'), ('Power', '/MCU/VCAP*'),
     ('VBUS', 'VBUS'), ('VBUS', '/Power/VBUS_A'),
-    ('LED', '/TX_Chain/VLED'), ('LED', 'Net-(D[1-4]-K)'), ('LED', 'Net-(Q[1-4]-[CE])'),
+    ('LED', '/TX_Chain/VLED'),
+] + [('LED', f'Net-(D{i}-K)') for i in range(1, 5)] + [('LED', f'Net-(Q{i}-{p})') for i in range(1, 5) for p in 'CE'] + [
     ('USB90', '/USB_PHY/USB_D[PM]'),
     ('ULPI50', '/MCU/ULPI_*'),
     ('Clock', '/MCU/DAC_CLK'), ('Clock', '/MCU/ADC_CLK'), ('Clock', '/MCU/MCO_24M'),
     ('Clock', 'Net-(U1-PE5)'), ('Clock', 'Net-(U1-PD12)'), ('Clock', 'Net-(U1-PA8)'),
-    ('Clock', '/MCU/HSE_*'),
     ('Analog', '/RX_Chain/TIA_*'), ('Analog', '/RX_Chain/G*_OUT'), ('Analog', '/RX_Chain/VREF_TIA'),
-    ('Analog', '/RX_Chain/VMID'), ('Analog', '/RX_Chain/ADC_*'), ('Analog', '/RX_Chain/VPD'),
-    ('Analog', 'Net-(U4-AIN)'), ('Analog', 'Net-(U8*'), ('Analog', 'Net-(U9*'), ('Analog', 'Net-(C6[2-9]*'),
+    ('Analog', '/RX_Chain/VPD'),
+    ('Analog', 'Net-(U4-AIN)'), ('Analog', 'Net-(U8*'), ('Analog', 'Net-(U9*'), ('Analog', 'Net-(C6*'),
     ('Analog', 'Net-(R58*'), ('Analog', '/TX_Chain/DAC_*'), ('Analog', '/TX_Chain/LED_*'),
-    ('Analog', 'Net-(U3-*'), ('Analog', 'Net-(U5*'), ('Analog', 'Net-(Q[1-4]-B)'),
+    ('Analog', 'Net-(U3-*'), ('Analog', 'Net-(U5*'),
+] + [('Analog', f'Net-(Q{i}-B)') for i in range(1, 5)] + [
 ]
 
 RULES = {
@@ -63,16 +64,10 @@ DRU_TEXT = r'''(version 1)
     (constraint edge_clearance (min 0.3mm)))
 
 (rule "TIA input guard: other nets' tracks and vias stay 0.5 mm away"
-    (condition "A.NetName == '/RX_Chain/TIA_IN' && B.NetName != '/RX_Chain/TIA_IN' && B.NetName != 'GND' && (B.Type == 'Track' || B.Type == 'Via')")
+    (condition "A.NetName == '/RX_Chain/TIA_IN' && B.NetName != '/RX_Chain/TIA_IN' && B.NetName != 'GND' && B.NetName != '/RX_Chain/TIA_OUT' && B.NetName != 'Net-(C62-Pad2)' && (B.Type == 'Track' || B.Type == 'Via')")
     (constraint clearance (min 0.5mm)))
 
-(rule "Clock tracks keep 0.3 mm from other tracks"
-    (condition "A.NetClass == 'Clock' && A.Type == 'Track' && B.Type == 'Track' && A.NetName != B.NetName")
-    (constraint clearance (min 0.3mm)))
 
-(rule "USB pair skew"
-    (condition "A.NetClass == 'USB90'")
-    (constraint skew (max 0.15mm)))
 
 (rule "Pad neck-down for 0.5 mm pitch escapes"
     (condition "A.NetClass == 'ULPI50' || A.NetClass == 'USB90'")

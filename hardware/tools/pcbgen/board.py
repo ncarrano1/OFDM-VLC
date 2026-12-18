@@ -60,7 +60,10 @@ def build(netlist, placement, out_path):
         m.SetValue(c['value'])
         m.SetFPID(pcbnew.LIB_ID(lib, name))
         if c['lcsc'] is not None:
-            m.SetField('LCSC', c['lcsc']) if hasattr(m, 'SetField') else None
+            m.SetField('LCSC', c['lcsc'])
+            f = m.GetField('LCSC')
+            if f:
+                f.SetVisible(False)
         m.SetPath(pcbnew.KIID_PATH(c['tstamps'] + c['tstamp']))
         if c['dnp']:
             m.SetDNP(True)

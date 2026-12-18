@@ -29,15 +29,17 @@ def main(src, dst):
             p.TransformShapeToPolygon(sp, pcbnew.F_Cu, 0, 5000, pcbnew.ERROR_INSIDE)
             pads.append({'num': p.GetNumber(), 'net': p.GetNetname(), 'poly': poly(sp),
                          'pos': xy(p.GetPosition()), 'pth': p.GetAttribute() == pcbnew.PAD_ATTRIB_PTH,
-                         'npth': p.GetAttribute() == pcbnew.PAD_ATTRIB_NPTH})
+                         'npth': p.GetAttribute() == pcbnew.PAD_ATTRIB_NPTH,
+                         'drill': mm(p.GetDrillSizeX()) if p.GetAttribute() in (pcbnew.PAD_ATTRIB_PTH, pcbnew.PAD_ATTRIB_NPTH) else 0.0})
         d['fps'].append({'ref': m.GetReference(), 'val': m.GetValue(), 'pos': xy(m.GetPosition()),
                          'rot': m.GetOrientationDegrees(), 'court': poly(cy), 'pads': pads})
     for t in b.GetTracks():
         if t.GetClass() == 'PCB_VIA':
-            d['vias'].append({'pos': xy(t.GetPosition()), 'd': mm(t.GetWidth(pcbnew.F_Cu)), 'net': t.GetNetname()})
+            d['vias'].append({'pos': xy(t.GetPosition()), 'd': mm(t.GetWidth(pcbnew.F_Cu)), 'net': t.GetNetname(),
+                              'locked': t.IsLocked()})
         else:
             d['tracks'].append({'a': xy(t.GetStart()), 'b': xy(t.GetEnd()), 'w': mm(t.GetWidth()),
-                                'layer': b.GetLayerName(t.GetLayer()), 'net': t.GetNetname()})
+                                'layer': b.GetLayerName(t.GetLayer()), 'net': t.GetNetname(), 'locked': t.IsLocked()})
     for z in b.Zones():
         for lay in z.GetLayerSet().Seq():
             fp = z.GetFilledPolysList(lay)

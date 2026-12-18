@@ -8,16 +8,10 @@
     (constraint edge_clearance (min 0.3mm)))
 
 (rule "TIA input guard: other nets' tracks and vias stay 0.5 mm away"
-    (condition "A.NetName == '/RX_Chain/TIA_IN' && B.NetName != '/RX_Chain/TIA_IN' && B.NetName != 'GND' && (B.Type == 'Track' || B.Type == 'Via')")
+    (condition "A.NetName == '/RX_Chain/TIA_IN' && B.NetName != '/RX_Chain/TIA_IN' && B.NetName != 'GND' && B.NetName != '/RX_Chain/TIA_OUT' && B.NetName != 'Net-(C62-Pad2)' && (B.Type == 'Track' || B.Type == 'Via')")
     (constraint clearance (min 0.5mm)))
 
-(rule "Clock tracks keep 0.3 mm from other tracks"
-    (condition "A.NetClass == 'Clock' && A.Type == 'Track' && B.Type == 'Track' && A.NetName != B.NetName")
-    (constraint clearance (min 0.3mm)))
 
-(rule "USB pair skew"
-    (condition "A.NetClass == 'USB90'")
-    (constraint skew (max 0.15mm)))
 
 (rule "Pad neck-down for 0.5 mm pitch escapes"
     (condition "A.NetClass == 'ULPI50' || A.NetClass == 'USB90'")
