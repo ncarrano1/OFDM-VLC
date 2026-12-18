@@ -473,8 +473,9 @@ footprint and D5 rotation; delete it or ignore it.
 - Anaconda Python 3.9 (x86_64 under Rosetta); libusb through ctypes, falling back to the universal libusb inside
   STM32CubeProgrammer (Homebrew's is arm64 only).
 - PHY: DCO-OFDM, N = 256, CP 32, subcarriers 3..116, 9 pilots, 105 data; frame overhead 1472 samples; 11 FEC schemes
-  (none, repetition, Hamming, convolutional 1/2..3/4, LDPC 1/2..5/6, RS+conv). Real time on this Mac up to
-  16-QAM r=1/2 at 10 MSPS; 64-QAM decodes at ~6 MSPS.
+  (none, repetition, Hamming, convolutional 1/2..3/4, LDPC 1/2..5/6, RS+conv). After the demodulator speed-up
+  (commit 53bc875) every mode decodes in real time at 10 MSPS on this Mac: the fast preset (64-QAM conv 3/4)
+  at ~16 MSPS, the ldpc preset (16-QAM LDPC 1/2) at ~24 MSPS, the slowest mode (64-QAM LDPC 3/4) at ~14 MSPS.
 - **Finding:** through the full modem and channel model, the default TX level (rms 36 codes around code 128) gives
   ~19 dB SNR at 1.0 m and ~10 dB at 1.7 m, about 4-5 dB under the link-budget table above. The table assumed OFDM
   rms = DC/3 (rms 36/128 is DC/3.6, -1.6 dB), and the model adds noise folding above 5 MHz and the analog
