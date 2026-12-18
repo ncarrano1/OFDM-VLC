@@ -493,7 +493,7 @@ def tx_sheet():
         sh.wire(f2, (fe[0], f2[1]), fe); sh.label('LED_FB', fe[0], fe[1], 270)
         # collector: 10R drop, LED to VLED
         R(sh, rc, '10', c[0], c[1] - 6.35); sh.wire(c, sh.pin(rc, '2'))
-        sh.part('Device:LED', d, 'RED 620nm 15deg', c[0], c[1] - 16.51, r=90, fp='LED_SMD:LED_PLCC_2835',
+        sh.part('Device:LED', d, 'RED 620nm 15deg', c[0], c[1] - 16.51, r=90, fp='ofdm_vlc:LED_PLCC_2835_LargeAnode',
                 lcsc=lcsc_for(d, '', ''), ref_at=(2.54, -1.27, 'left'), val_at=(2.54, 1.27, 'left'))
         sh.wire(sh.pin(rc, '1'), sh.pin(d, '1'))
         a = sh.pin(d, '2'); sh.wire(a, (a[0], yr2))

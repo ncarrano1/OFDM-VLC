@@ -1,0 +1,4 @@
+(fp_lib_table
+  (version 7)
+  (lib (name "ofdm_vlc")(type "KiCad")(uri "${KIPRJMOD}/ofdm_vlc.pretty")(options "")(descr "ofdm_vlc project footprints"))
+)

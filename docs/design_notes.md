@@ -387,3 +387,62 @@ would reset these paths; `board.py` sets them again on a rebuild. Renders: `docs
    top edge (Phase 1). 40 mm ≈ 0.27 ns of skew, inside the 2.2 ns MCU→PHY budget.
 4. **VBUS is autorouted** (81 mm of 0.5–0.8 mm track, mostly on B.Cu). Worst-case drop is < 10 mV.
    Cosmetic only; a hand-routed trunk would be tidier.
+
+## Phase 5: JLCPCB outputs and quote
+
+**Files** (`hardware/jlcpcb/`, written by `tools/pcbgen/fab.py`)
+- `ofdm_vlc_gerbers.zip`: F.Cu, In1.Cu, In2.Cu, B.Cu, F.Paste, both silks, both masks, Edge.Cuts, and the Excellon
+  PTH/NPTH drill files (mm, decimal). Protel file names, no X2/netlist attributes, soldermask subtracted from silk.
+  The loose files are in `gerbers/`.
+- `ofdm_vlc_bom.csv`: 49 lines / 141 placements (Comment, Designator, Footprint, LCSC). Left out: D6 (DNP USBLC6),
+  the test points and the mounting holes.
+- `ofdm_vlc_cpl.csv`: Designator, Mid X, Mid Y, Layer, Rotation. Same absolute origin and y-up as the gerbers.
+
+**CPL rotation** = KiCad orientation + correction. Every polarised part was checked in JLCPCB's placement preview
+(pin-1 marks of JLCPCB's footprints against our pads) and against the EasyEDA footprints of the LCSC parts.
+
+| KiCad footprint | Correction | Parts |
+|---|---|---|
+| LQFP-100, QFN-32, TSSOP-28, SSOP-28, SOIC-8 | 270° | U1, U2, U3, U4, U5, U8, U9 |
+| SOT-223 | 180° (JLCPCB: tab left, pin 1 bottom right) | U6, U7 |
+| SOT-23 | 180° | Q1..Q4 |
+| Osram_BPW34S-SMD | 180° (JLCPCB's footprint has the anode on the left) | D5 |
+| crystal 3225, LED 0603, LED 2835 (project footprint), USB-C, SWD header, passives | 0° | |
+
+**Problem found by the placement check: TX LED footprint.** KiCad's `LED_PLCC_2835` makes the large pad the
+cathode (it follows the Lucky Light R2835 datasheet). The locked LED (JNJ LTJR0106W15, C7500163) has the large
+pad as the anode: JLCPCB's footprint marks it "+". With the anode on VLED, the LED's large pad would have overhung
+our cathode pad by ~0.4 mm, so solder could short the LED. Turned to fit the pads, it would sit reversed.
+- Fix: project footprint `ofdm_vlc:LED_PLCC_2835_LargeAnode` (`hardware/ofdm_vlc.pretty`).
+  - The pads are mirrored: cathode small at -1.375 mm, anode large at +0.9 mm.
+  - The cathode stays on the marked side, so the routed copper lands on the same nets unchanged.
+- Schematic footprint field updated (ERC 0/0; the netlist differs from the reference only in D1..D4's footprint).
+- Board updated with `tools/pcbgen/fix_led.py`. DRC after the change: 0 errors, 0 unconnected, the same 30 waived
+  silkscreen warnings.
+
+**Stock.** All 49 BOM lines matched in JLCPCB's BOM step with no shortage for 2 boards plus attrition. 10 extended
+parts: U1, U2, U3, U4, U5/U8/U9 (one part number), D1..D4, D5, J1, J2, Y1.
+
+**JLCPCB quote (18 Dec 2026, read on jlcpcb.com; nothing ordered or added to the cart)**
+- PCB: 5 pcs, 4-layer FR-4 1.6 mm, stackup JLC04161H-7628, 1 oz outer / 0.5 oz inner.
+  - Green, HASL with lead, plugged vias (JLCPCB's 4-layer default).
+  - No paid impedance control: the 50 Ω / 90 Ω widths come from JLCPCB's calculator for this stackup.
+- Assembly: 2 boards, Economic PCBA, top side.
+
+| Item | Price |
+|---|---|
+| PCB, 5 pcs | $8.00 |
+| PCBA setup | $8.24 |
+| Stencil | $1.55 |
+| Components (49 lines, incl. attrition) | $38.97 |
+| Extended-part fees (10) | $30.90 |
+| SMT assembly | $1.78 |
+| Nitrogen reflow | $0.86 |
+| **Total** | **$90.30** |
+
+- Shipping estimate: $24.82, UPS Express Saver (DDP), 2-4 business days.
+- Build time: PCB 3 days, assembly 3-4 days.
+
+**JLCPCB drafts.** The upload saved two quote drafts in Nick's account (Projects > Quotes, both named
+"ofdm_vlc_gerbers"). The later one (02:21) has the final files. The earlier one (02:16) still has the old LED
+footprint and D5 rotation; delete it or ignore it.

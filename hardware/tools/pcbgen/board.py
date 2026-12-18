@@ -10,6 +10,7 @@ sys.path.insert(0, os.path.join(HW, 'tools'))
 from netcheck import parse, find, val
 
 FPDIR = '/Applications/KiCad/KiCad.app/Contents/SharedSupport/footprints/'
+PRJ_FP = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'ofdm_vlc.pretty')  # project footprints
 MM = pcbnew.FromMM
 OX, OY = 100.0, 100.0          # board origin on the KiCad canvas (mm)
 W, H = 60.0, 50.0               # board size (mm)
@@ -70,7 +71,7 @@ def build(netlist, placement, out_path):
     fps = {}
     for c in comps:
         lib, name = c['fp'].split(':')
-        m = pcbnew.FootprintLoad(FPDIR + lib + '.pretty', name)
+        m = pcbnew.FootprintLoad((PRJ_FP if lib == 'ofdm_vlc' else FPDIR + lib + '.pretty'), name)
         m.SetReference(c['ref'])
         m.SetValue(c['value'])
         m.SetFPID(pcbnew.LIB_ID(lib, name))
