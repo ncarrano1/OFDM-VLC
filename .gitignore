@@ -10,3 +10,4 @@ _autosave-*
 *.op.raw
 # OS
 .DS_Store
+*.net
