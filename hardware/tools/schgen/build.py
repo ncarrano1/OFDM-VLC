@@ -291,10 +291,10 @@ def mcu_sheet():
     inline_r(sh, 'R7', '33', '67', 'MCO_24M', 'U1', 'output')
     L('72', 'SWDIO'); L('76', 'SWCLK')
     H('34', 'ULPI_D1'); H('35', 'ULPI_D2'); L('90', 'DCMI_VSYNC'); H('91', 'ULPI_D7')
-    H('92', 'ADC_D5', 'input'); pinlab(sh, 'U1', '93', 'DCMI_VSYNC', length=17.78); H('95', 'ADC_D6', 'input'); H('96', 'ADC_D7', 'input')
+    H('92', 'ADC_D0', 'input'); pinlab(sh, 'U1', '93', 'DCMI_VSYNC', length=17.78); H('95', 'ADC_D1', 'input'); H('96', 'ADC_D2', 'input')
     H('46', 'ULPI_D3'); H('47', 'ULPI_D4'); H('51', 'ULPI_D5'); H('52', 'ULPI_D6')
     H('15', 'ULPI_STP', 'output'); H('17', 'ULPI_DIR', 'input'); H('18', 'ULPI_NXT', 'input')
-    for n, d in (('63', 0), ('64', 1), ('65', 2), ('66', 3), ('79', 4), ('78', 8), ('80', 9)):
+    for n, d in (('63', 9), ('64', 8), ('65', 7), ('66', 6), ('79', 4), ('78', 5), ('80', 3)):
         H(n, f'ADC_D{d}', 'input')
     # ---- unused pins
     for n in ('8', '9', '16', '31', '32', '33', '36', '37', '38', '39', '40', '41', '42', '43', '44', '45', '53', '54',
@@ -380,7 +380,8 @@ def mcu_sheet():
         'DAC (TX_Chain): PD0..PD7 = 8 consecutive GPIO bits, DMA byte-writes GPIOD->ODR[7:0].',
         '  DAC_CLK = TIM15_CH1 (PE5, AF4) via R11; DMA request = TIM15 update, CH1 compare sets the latch phase.',
         '  DAC_SLEEP = PC13 (static GPIO; VBAT-domain pin, 3 mA max, fine for a logic level).',
-        'ADC (RX_Chain): MS9280 D0..D9 -> DCMI D0..D9 (AF13); ADC_CLK = TIM4_CH1 (PD12, AF2) via R12,',
+        'ADC (RX_Chain): MS9280 D0..D9 -> DCMI bits 5,6,7,9,4,8,3,2,1,0 (AF13; layout bit swap, host LUT);',
+        '  ADC_CLK = TIM4_CH1 (PD12, AF2) via R12,',
         '  looped back into DCMI_PIXCLK (PA6). Continuous grab, 10-bit, DMA double buffer.',
         'MCO1 (PA8, AF0) = HSE 24 MHz -> USB3300 XI via R7. 33 R series on all clock outputs.',
         'PA0 = TIA DC level (aiming); PA1/PA2 = USB CC voltages (host current advert).',

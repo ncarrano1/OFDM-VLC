@@ -68,19 +68,32 @@ PD8..PD15 are untouched by byte writes. PD12 is used as a timer AF output, and O
 |---|---|---|---|
 | ADC_CLK (timer out) | PD12 | 59 | AF2 TIM4_CH1. Routed to the MS9280 CLK pin **and** to PA6. |
 | DCMI_PIXCLK | PA6 | 30 | Input, same net as ADC_CLK |
-| DCMI_D0 | PC6 | 63 | |
-| DCMI_D1 | PC7 | 64 | |
-| DCMI_D2 | PC8 | 65 | |
-| DCMI_D3 | PC9 | 66 | |
-| DCMI_D4 | PC11 | 79 | |
-| DCMI_D5 | PB6 | 92 | |
-| DCMI_D6 | PB8 | 95 | |
-| DCMI_D7 | PB9 | 96 | |
-| DCMI_D8 | PC10 | 78 | |
-| DCMI_D9 | PC12 | 80 | |
+| DCMI_D0 ← MS9280 D9 | PC6 | 63 | |
+| DCMI_D1 ← MS9280 D8 | PC7 | 64 | |
+| DCMI_D2 ← MS9280 D7 | PC8 | 65 | |
+| DCMI_D3 ← MS9280 D6 | PC9 | 66 | |
+| DCMI_D4 ← MS9280 D4 | PC11 | 79 | |
+| DCMI_D5 ← MS9280 D0 | PB6 | 92 | |
+| DCMI_D6 ← MS9280 D1 | PB8 | 95 | |
+| DCMI_D7 ← MS9280 D2 | PB9 | 96 | |
+| DCMI_D8 ← MS9280 D5 | PC10 | 78 | |
+| DCMI_D9 ← MS9280 D3 | PC12 | 80 | |
 | DCMI_VSYNC | PB7 | 93 | Driven by RX_GATE (see below) |
 | DCMI_HSYNC | PA4 | 28 | 10 k pull-down to GND (held at the "data valid" level) |
 | RX_GATE (GPIO out → PB7) | PB4 | 90 | Firmware-controlled frame start. Pin 90 sits next to pin 93. |
+
+**Phase 4 bit swap (layout):** the DCMI pins sit on the MCU in the order PC9..PC6 top to bottom on the right edge,
+PC12/PC11/PC10 on the top edge and PB6/PB8/PB9 on the top-left, while the MS9280 outputs D0..D9 top to bottom on one
+side. Wired bit-for-bit, the bus needs every pair of lines to cross. The ADC bits are therefore wired to whichever
+DCMI input keeps the bus planar and short:
+
+| MS9280 bit | D0 | D1 | D2 | D3 | D4 | D5 | D6 | D7 | D8 | D9 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| DCMI bit   | 5  | 6  | 7  | 9  | 4  | 8  | 3  | 2  | 1  | 0  |
+
+The host undoes this with a 1024-entry lookup table, `adc = lut[dcmi & 0x3FF]`, where `lut[w]` collects DCMI
+bit `map[k]` into ADC bit `k`. The MCU firmware stays a plain DMA copy. In host Python:
+`lut = [sum(((w >> m) & 1) << k for k, m in enumerate([5, 6, 7, 9, 4, 8, 3, 2, 1, 0])) for w in range(1024)]`.
 
 The DCMI pin options on port E (PE0, PE1, PE4..PE6) were avoided so port D/E stay free for the DAC and GPIO.
 
