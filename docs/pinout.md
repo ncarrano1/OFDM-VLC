@@ -55,8 +55,8 @@ Table 101 (USB ULPI dynamic characteristics) gives a control-in setup time of 4.
 | Signal | Pin | LQFP100 # | AF | Notes |
 |---|---|---|---|---|
 | DAC_D0..DAC_D7 (D0 = LSB) | PD0..PD7 | 81..88 | GPIO out | Eight consecutive bits **and** eight consecutive package pins. DMA does byte writes to `GPIOD->ODR[7:0]`. |
-| DAC_CLK | PE9 | 39 | AF1 TIM1_CH1 | 240 MHz / 24 = 10.000 MSPS (12 → 20 MSPS, 48 → 5 MSPS) |
-| DAC data DMA request | — | — | TIM1 CC2 (internal) | CC2 is phase-offset from CH1 so the data is stable before the DAC latching edge. No pin needed. |
+| DAC_CLK | PE5 | 4 | AF4 TIM15_CH1 | 240 MHz / 24 = 10.000 MSPS (12 → 20 MSPS, 48 → 5 MSPS). Moved from PE9 in Phase 4, see below. |
+| DAC data DMA request | — | — | TIM15 update (internal) | The DMA byte write fires on the timer update; CH1 rises at the CCR1 compare later in the period, so the data is stable before the DAC latching edge. No pin needed. |
 
 **Deviation from the CLAUDE.md example (PE0..PE7):** on LQFP100, PE0..PE6 are pins 97, 98, 1..5 but PE7 is pin 38
 on the opposite side of the package. PD0..PD7 are pins 81..88 in a row, which makes a short, matched 8-bit bus.
@@ -97,14 +97,19 @@ The DCMI pin options on port E (PE0, PE1, PE4..PE6) were avoided so port D/E sta
 | BOOT0 | BOOT0 | 94 | 10 k pull-down |
 | LED1 (status) | PE2 | 1 | Basic 0603 LED |
 | LED2 (link/activity) | PE3 | 2 | Basic 0603 LED |
-| DAC_SLEEP (optional) | PE5 | 4 | MS9708 SLEEP. Tie or GPIO, decided in Phase 3. |
+| DAC_SLEEP | PC13 | 7 | Static GPIO to the MS9708 SLEEP pin. PC13 is a VBAT-domain pin (3 mA, low speed), which is fine for a logic level. Moved from PE5 in Phase 4. |
 | ADC_STBY (optional) | PE6 | 5 | MS9280 STBY. Tie or GPIO, decided in Phase 3. |
 
-Spare and useful: PA9/PA10 (USART1 TX/RX, could become test pads for a debug UART), PB3 (SWO, left unconnected
-because Nick's SWD pinout has no SWO pin), PA15, PB2, PB14, PB15, PC1, PC4, PC5, PA7, PE7, PE8, PE10..PE15,
-PD8..PD11, PD13..PD15, PC13. Unused pins carry no-connect flags in the schematic.
+**Phase 4 pin move (layout):** DAC_CLK was TIM1_CH1 on PE9 (pin 39), which sits in the middle of the ULPI
+fan-out on the bottom edge while the DAC sits at the top-left of the MCU. TIM15_CH1 on PE5 (pin 4, AF4,
+DS12556 Table 8) sits next to the DAC, so the 10 MHz clock is ~8 mm long and never crosses the USB bus.
+DAC_SLEEP moved from PE5 to PC13. PE9 is now unused.
 
-Clock outputs have 33 Ω series resistors at the MCU: R7 (MCO1 → USB3300 XI), R11 (TIM1_CH1 → DAC CLOCK) and
+Spare and useful: PE9, PA9/PA10 (USART1 TX/RX, could become test pads for a debug UART), PB3 (SWO, left unconnected
+because Nick's SWD pinout has no SWO pin), PA15, PB2, PB14, PB15, PC1, PC4, PC5, PA7, PE7, PE8, PE10..PE15,
+PD8..PD11, PD13..PD15. Unused pins carry no-connect flags in the schematic.
+
+Clock outputs have 33 Ω series resistors at the MCU: R7 (MCO1 → USB3300 XI), R11 (TIM15_CH1 → DAC CLOCK) and
 R12 (TIM4_CH1 → ADC CLK + DCMI_PIXCLK). VCAP pins 48 and 73 each have their own 2.2 µF (C18, C19).
 
 ### Power pins (LQFP100)

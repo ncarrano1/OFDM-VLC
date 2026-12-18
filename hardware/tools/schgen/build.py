@@ -250,11 +250,11 @@ def pinlab_u(sh, ref, num, name, hier=False, length=5.08, shape='bidirectional')
     return pinlab(sh, ref, num, name, hier, length, shape)
 
 
-def inline_r(sh, ref, val, num, name, upin, shape):
+def inline_r(sh, ref, val, num, name, upin, shape, dist=12.7):
     """MCU pin -> horizontal series R -> hierarchical label (fields below the resistor)."""
     px, py = sh.pin('U1', num)
     dx, _ = sh.pin_out('U1', num)
-    rx = px + dx * 12.7
+    rx = px + dx * dist
     R(sh, ref, val, rx, py, r=90, side='below')
     a, b = sh.pin(ref, '1'), sh.pin(ref, '2')
     near, far = (a, b) if abs(a[0] - px) < abs(b[0] - px) else (b, a)
@@ -279,8 +279,8 @@ def mcu_sheet():
     vr = sh.stub('U1', '20', 5.08); sh.power('+3.3VA', *vr)
     L('12', 'HSE_IN'); L('13', 'HSE_OUT')
     L('1', 'LED1'); L('2', 'LED2')
-    H('3', 'USB_PHY_RST', 'output'); H('4', 'DAC_SLEEP', 'output'); H('5', 'ADC_STBY', 'output')
-    inline_r(sh, 'R11', '33', '39', 'DAC_CLK', 'U1', 'output')
+    H('3', 'USB_PHY_RST', 'output'); H('7', 'DAC_SLEEP', 'output'); H('5', 'ADC_STBY', 'output')
+    inline_r(sh, 'R11', '33', '4', 'DAC_CLK', 'U1', 'output', dist=27.94)
     for i, n in enumerate(('81', '82', '83', '84', '85', '86', '87', '88')):
         H(n, f'DAC_D{i}', 'output')
     inline_r(sh, 'R12', '33', '59', 'ADC_CLK', 'U1', 'output')
@@ -297,7 +297,7 @@ def mcu_sheet():
     for n, d in (('63', 0), ('64', 1), ('65', 2), ('66', 3), ('79', 4), ('78', 8), ('80', 9)):
         H(n, f'ADC_D{d}', 'input')
     # ---- unused pins
-    for n in ('7', '8', '9', '16', '31', '32', '33', '36', '37', '38', '40', '41', '42', '43', '44', '45', '53', '54',
+    for n in ('8', '9', '16', '31', '32', '33', '36', '37', '38', '39', '40', '41', '42', '43', '44', '45', '53', '54',
               '55', '56', '57', '58', '60', '61', '62', '68', '69', '70', '71', '77', '89', '97', '98'):
         sh.nc(*sh.pin('U1', n))
     # ---- supplies: VBAT + VDD x5 tied to +3V3 on top, VDDA to +3.3VA, VSS/VSSA to GND
@@ -378,7 +378,8 @@ def mcu_sheet():
         'ULPI (USB_PHY sheet): PC2_C/PC3_C carry DIR/NXT through the internal analog switch;',
         '  firmware must clear SYSCFG_PMCR.PC2SO/PC3SO before enabling OTG_HS. All ULPI pins very-high speed.',
         'DAC (TX_Chain): PD0..PD7 = 8 consecutive GPIO bits, DMA byte-writes GPIOD->ODR[7:0].',
-        '  DAC_CLK = TIM1_CH1 (PE9, AF1) via R11; DMA request = TIM1 CC2 (phase offset).',
+        '  DAC_CLK = TIM15_CH1 (PE5, AF4) via R11; DMA request = TIM15 update, CH1 compare sets the latch phase.',
+        '  DAC_SLEEP = PC13 (static GPIO; VBAT-domain pin, 3 mA max, fine for a logic level).',
         'ADC (RX_Chain): MS9280 D0..D9 -> DCMI D0..D9 (AF13); ADC_CLK = TIM4_CH1 (PD12, AF2) via R12,',
         '  looped back into DCMI_PIXCLK (PA6). Continuous grab, 10-bit, DMA double buffer.',
         'MCO1 (PA8, AF0) = HSE 24 MHz -> USB3300 XI via R7. 33 R series on all clock outputs.',
