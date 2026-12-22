@@ -32,7 +32,7 @@ Start with a **preset** and change one thing at a time:
 next to the design-notes link budget, with the rough SNR each mode needs.</figcaption>
 </figure>
 
-Rule of thumb: read the average SNR on the *Link* panel and pick the fastest preset whose SNR requirement is at least
+Rule of thumb: read the average SNR under the tabs (*SNR / EVM*) and pick the fastest preset whose SNR requirement is at least
 3 dB below it. The rates are raw payload capacity; frame overhead and gaps take 5 to 15 %.
 
 <div class="note" markdown="1">

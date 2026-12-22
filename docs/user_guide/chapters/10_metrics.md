@@ -1,15 +1,14 @@
 # Live metrics reference
 
-Everything below is measured four times a second and shown in the GUI's *Metrics* tab as graphs over a selectable
-window (up to 3 minutes of history). *All values*
-lists the current numbers, and *Export CSV...* or `python3 -m ofdm_vlc metrics --csv run.csv` saves the full
+Everything below is measured four times a second. The GUI's *Metrics* tab draws the most important ones as four
+charts over a selectable window (up to 3 minutes of history). *All values* lists the current value of every metric, and *Export CSV...* or `python3 -m ofdm_vlc metrics --csv run.csv` saves the full
 history. Rates and error ratios are computed over each sampling interval (a few per second), so graphs show what is
 happening now, not averages since the start.
 
 <figure>
 <img src="img/gui_metrics.png" alt="Metrics tab">
-<figcaption>The Metrics tab: twelve live time series covering errors, SNR, rates, frames, levels, light, sync, DSP load, latency,
-USB events, media and apps.</figcaption>
+<figcaption>The Metrics tab: error rates, SNR and EVM, data rates, DSP load and latency. In this simulated run the far node
+moved from 1.0 m to 1.4 m and back: the SNR drops by 6 dB and the BER before FEC rises twentyfold.</figcaption>
 </figure>
 
 ## Errors
@@ -26,11 +25,9 @@ USB events, media and apps.</figcaption>
 | Metric | Meaning | Notes |
 |---|---|---|
 | SNR (average) | mean per-subcarrier signal-to-noise ratio, from the training symbols | about 19 dB at 1 m, 10 dB at 1.7 m (simulated, default level) |
-| SNR per subcarrier | the same for each of the 114 subcarriers (*Per subcarrier* view) | dips show interference or roll-off |
+| SNR per subcarrier | the same for each of the 114 subcarriers (*Link* tab) | dips show interference or roll-off |
 | EVM | error vector magnitude of the received data points: how spread the constellation clouds are | ≈ −SNR in dB |
 | Header SNR | SNR seen by the frame header | |
-| Channel response | gain and phase of the channel per subcarrier | smooth; steps mean a problem |
-| Noise per subcarrier | noise power per subcarrier | flat; peaks are interference |
 
 ## Receiver level and light
 

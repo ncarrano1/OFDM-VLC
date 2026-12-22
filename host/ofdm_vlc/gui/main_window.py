@@ -57,6 +57,36 @@ def _no_width_push(label: "QtWidgets.QLabel") -> None:
     label.setSizePolicy(QtWidgets.QSizePolicy.Ignored, QtWidgets.QSizePolicy.Preferred)
     label.setMinimumWidth(0)
 
+def _tilde(path) -> str:
+    """'~/Downloads/...' instead of the full home folder path."""
+    try:
+        return "~/" + str(Path(path).relative_to(Path.home()))
+    except ValueError:
+        return str(path)
+
+
+class PhotoLabel(QtWidgets.QLabel):
+    """Shows a whole photo scaled to the label, and rescales it when the label is resized: a photo can arrive
+    while its tab is hidden, before the label has its real size."""
+
+    _photo: Optional["QtGui.QPixmap"] = None
+
+    def set_photo(self, pix: "QtGui.QPixmap") -> None:
+        self._photo = pix
+        self._fit()
+
+    def resizeEvent(self, event) -> None:
+        super().resizeEvent(event)
+        self._fit()
+
+    def _fit(self) -> None:
+        if self._photo is not None:
+            r = self.devicePixelRatioF()
+            pix = self._photo.scaled(self.size() * r, QtCore.Qt.KeepAspectRatio, QtCore.Qt.SmoothTransformation)
+            pix.setDevicePixelRatio(r)
+            self.setPixmap(pix)
+
+
 def _scrollable(page: "QtWidgets.QWidget") -> "QtWidgets.QScrollArea":
     """A tall page scrolls on a short screen instead of setting the window's minimum height."""
     area = QtWidgets.QScrollArea()
@@ -545,15 +575,16 @@ class NodeWindow(QtWidgets.QMainWindow):
         rv = QtWidgets.QVBoxLayout(right)
         rv.setContentsMargins(0, 0, 0, 0)
         rv.addWidget(QtWidgets.QLabel("Photo preview (last received image)"))
-        self.preview = QtWidgets.QLabel("no image yet")
+        self.preview = PhotoLabel("no image yet")
         self.preview.setAlignment(QtCore.Qt.AlignCenter)
         self.preview.setMinimumSize(320, 240)
+        self.preview.setSizePolicy(QtWidgets.QSizePolicy.Ignored, QtWidgets.QSizePolicy.Ignored)
         self.preview.setStyleSheet(f"background:{theme.BG};color:{theme.MUTED};")
         rv.addWidget(self.preview, 1)
         split.addWidget(right)
         split.setSizes([600, 420])
         v.addWidget(split, 1)
-        note = QtWidgets.QLabel(f"Received files are checked against their SHA-256 and saved to {self.files.out_dir}. "
+        note = QtWidgets.QLabel(f"Received files are checked against their SHA-256 and saved to {_tilde(self.files.out_dir)}. "
                                 "One-way: the whole file is repeated 'Rounds' times. With both directions on, the "
                                 "receiver asks for missing chunks only.")
         note.setWordWrap(True)
@@ -907,8 +938,7 @@ class NodeWindow(QtWidgets.QMainWindow):
             self.preview.setText(f"cannot display {path.name}")
             return
         self._preview_path = path
-        self.preview.setPixmap(pix.scaled(self.preview.size(), QtCore.Qt.KeepAspectRatio,
-                                          QtCore.Qt.SmoothTransformation))
+        self.preview.set_photo(pix)
 
     # ---- media
     def _ports(self) -> Dict[str, int]:

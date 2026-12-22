@@ -14,8 +14,8 @@ python3 -m ofdm_vlc sim-demo
 Two windows open, **Node A** and **Node B**, facing each other 1 m apart through the simulated light. Both
 transmitters and receivers are on: this is a duplex link.
 
-1. **Link tab:** on each window the left constellation shows the ideal points that node transmits, and the right one
-   the points it receives. The per-subcarrier SNR plot underneath shows what the channel does to each frequency.
+1. **Link tab:** each window draws the constellation points that node receives, with white crosses on the ideal
+   positions. The SNR plot next to it shows what the channel does to each frequency.
 2. **Chat:** type a message in A's *Chat* tab and press Send; it appears in B's.
 3. **Photos:** in A's *Files & photos* tab, click *Send photo...* and pick an image. A progress bar runs on both
    sides, and B shows the picture when it is complete; it is also saved in `~/Downloads/ofdm_vlc/`.

@@ -9,7 +9,7 @@ the frame's sequence number. The receiver therefore knows every bit that was sen
 - **BER after FEC (post-FEC):** the fraction of payload bits still wrong after decoding, i.e. what the user gets.
 - **FER:** the fraction of frames lost (failed CRC, or never detected).
 
-**GUI:** tick *BER test frames* on the transmitter; the receiver's *Link* panel and *Metrics* tab show the numbers.
+**GUI:** tick *BER test frames* on the transmitter; the receiver's tiles under the tabs and its *Metrics* tab show the numbers.
 
 **Command line:**
 

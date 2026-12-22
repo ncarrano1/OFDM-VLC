@@ -10,7 +10,7 @@ With two boards and the host software you can:
 - **Chat**: type text messages that appear on the other computer.
 - **Send photos and files**: pictures show up in a preview window and are saved on the far side.
 - **Stream live audio** from a microphone, and **live video** from a webcam or a video file.
-- **Watch the link work**: the ideal constellation being sent and the noisy one being received, side by side, plus
+- **Watch the link work**: the constellation being received against its ideal points, plus
   the SNR of every subcarrier, the bit error rate before and after error correction, and dozens of other live metrics.
 - **Explore error-correcting codes**: switch between eleven codes, from none to LDPC, and compare them live on the
   same link, or plot full waterfall curves offline.

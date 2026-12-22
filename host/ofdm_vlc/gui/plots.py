@@ -396,6 +396,7 @@ class FecCanvas(FastCanvas):
         ax.set_ylabel("error rate", fontsize=8)
         ax.set_title("FEC lab: same channel, every code", fontsize=10)
         ax.grid(True, axis="y")
+        ax.set_axisbelow(True)          # grid behind the bars
         ax.tick_params(labelsize=7)
         if not rows:
             ax.text(0.5, 0.5, "no BER-test frames received yet", ha="center", va="center", transform=ax.transAxes)

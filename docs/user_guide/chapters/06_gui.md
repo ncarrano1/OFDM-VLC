@@ -11,8 +11,8 @@ One window controls one board. With two boards on one computer, open two windows
 
 <figure>
 <img src="img/gui_link.png" alt="The node window, Link tab">
-<figcaption>The node window: control panel on the left, tabs on the right. The Link tab shows the ideal
-constellation being sent next to the constellation being received.</figcaption>
+<figcaption>The node window: control panel on the left, tabs on the right, live link numbers underneath. The Link tab
+shows the received constellation next to the SNR of every subcarrier.</figcaption>
 </figure>
 
 ## Left panel
@@ -34,15 +34,22 @@ aiming meter. In simulation this group also holds the simulated distance and roo
 *Save measured SNR...* writes the measured per-subcarrier SNR to a CSV file, which a one-way transmitter can load as
 a bit-loading table.
 
-**Link.** The key live numbers at a glance: SNR, BER before and after error correction, frame error rate, goodput,
-clock offset, DSP load (a warning appears above 100 %: the computer cannot keep up), USB errors.
+On a small screen the panel scrolls; the window always opens inside the area between the menu bar and the Dock.
+
+## Link numbers
+
+The strip under the tabs is always visible, whichever tab is open. Six tiles show the numbers that matter most:
+SNR and EVM, BER before and after error correction, frame errors, PHY rate (raw / after the code) and DSP load with
+latency. The DSP tile turns red when the computer cannot keep up. The two lines below hold the rest: frame counts, RX
+level and clipping, clock offset, payload rates, USB underruns and drops, what the far end sends and how well it hears
+this node.
 
 ## Tabs
 
 | Tab | What it is for |
 |---|---|
-| **Link** | TX constellation (ideal points sent) and RX constellation (equalised points received, with the ideal grid overlaid); per-subcarrier SNR; TX spectrum; channel response |
-| **Metrics** | Every live metric as time series over a selectable window, up to 3 minutes (*Time series*); per-subcarrier channel, phase, noise, SNR and EVM (*Per subcarrier*); a table of all current values (*All values*); *Export CSV...* saves the whole history |
+| **Link** | RX constellation (equalised points received, white crosses on the ideal points) with a line about the frames this node sends (modulation, clipping, PAPR); SNR per subcarrier, with the bits per subcarrier on top when bit loading is active |
+| **Metrics** | Four charts over a selectable window, up to 3 minutes (*Time series*): error rates, SNR and EVM, data rates, DSP load and latency; a table of all current values (*All values*); *Export CSV...* saves the whole history |
 | **Chat** | Text messages; set your name and how many copies of each message are sent on one-way links |
 | **Files & photos** | Send files or photos, watch the transfer, preview received images, open the received folder |
 | **Audio & video** | Start and stop the camera, microphone or video-file streams and the players; UDP ports used |
@@ -50,7 +57,9 @@ clock offset, DSP load (a warning appears above 100 %: the computer cannot keep 
 | **Bring-up** | DAC test sources (ramp, constant, tone, square), DAC phase, ADC edge, idle code, raw ADC capture with spectrum |
 | **Log** | Events: frames, errors, files received, control messages |
 
-## Reading the constellations
+## Reading the constellation
+
+The Link tab draws the received points. This figure adds the points that were sent, for comparison:
 
 <figure>
 <img src="img/constellations.png" alt="TX and RX constellations">
@@ -58,9 +67,9 @@ clock offset, DSP load (a warning appears above 100 %: the computer cannot keep 
 16-QAM at 1 m and 64-QAM at 0.8 m. The crosses on the received plots mark the ideal points.</figcaption>
 </figure>
 
-- **TX (left):** the points the modulator put on the subcarriers: a perfect grid, the "truth". With bit loading
-  several grids overlap, one per modulation in use.
-- **RX (right):** the same points after the light link, the receiver's equalisation and clock correction. Each
+- **Sent (top):** the points the modulator put on the subcarriers: a perfect grid, the "truth". The white crosses in
+  the Link tab mark them. With bit loading several grids overlap; the points are coloured by modulation.
+- **Received (bottom, and the Link tab):** the same points after the light link, the receiver's equalisation and clock correction. Each
   ideal point becomes a cloud; its spread is the noise, measured as **EVM** (error vector magnitude). Compact,
   separated clouds mean a healthy link. If neighbouring clouds touch, bit errors appear before error correction.
 - A cloud that is **rotated or smeared in a ring** means imperfect timing tracking (watch the SFO). Clouds
