@@ -96,6 +96,7 @@ def _scrollable(page: "QtWidgets.QWidget") -> "QtWidgets.QScrollArea":
     return area
 
 
+AUTO_PRESET = "auto (follows the SNR)"
 REFRESH_MS = 100     # display refresh; a chart is repainted only when its data changed
 
 
@@ -209,10 +210,19 @@ class NodeWindow(QtWidgets.QMainWindow):
         f.addRow(self.chk_tx)
         self.cmb_preset = QtWidgets.QComboBox()
         self.cmb_preset.addItem("(custom)")
+        self.cmb_preset.addItem(AUTO_PRESET)
+        self.cmb_preset.setToolTip("auto: modulation and code follow the far end's reported SNR and frame errors, like "
+                                   "Wi-Fi's rate adaptation. Needs both directions on (duplex).")
         for name in (getattr(self.phy, "PRESETS", {}) or {}):
             self.cmb_preset.addItem(name)
         self.cmb_preset.currentTextChanged.connect(self._on_preset)
         f.addRow("Preset", self.cmb_preset)
+        self.lbl_auto = QtWidgets.QLabel("")
+        self.lbl_auto.setWordWrap(True)
+        self.lbl_auto.setObjectName("minorName")
+        self.lbl_auto.setVisible(False)
+        self._auto_shown = False
+        f.addRow(self.lbl_auto)
         self.cmb_mod = QtWidgets.QComboBox()
         for k, name in sorted(self.phy.MODULATIONS.items()):
             self.cmb_mod.addItem(str(name), k)
@@ -885,6 +895,8 @@ class NodeWindow(QtWidgets.QMainWindow):
             self.chk_rx.blockSignals(False)
 
     def _on_preset(self, name: str) -> None:
+        self.cmb_mod.setEnabled(name != AUTO_PRESET)
+        self.cmb_fec.setEnabled(name != AUTO_PRESET)
         presets = getattr(self.phy, "PRESETS", {}) or {}
         if name in presets:
             m, f = presets[name]
@@ -892,6 +904,18 @@ class NodeWindow(QtWidgets.QMainWindow):
             self.cmb_fec.setCurrentIndex(max(0, self.cmb_fec.findData(f)))
 
     def _on_apply_tx(self) -> None:
+        auto = self.cmb_preset.currentText() == AUTO_PRESET
+        for n in getattr(self.sim, "_nodes", []):           # simulated far end: auto too, so its light shows it at work
+            if n.auto_mode and not auto:
+                n.set_tx_mode(*self._sim_peer_mode)
+                n.set_ber_test(True, [n.tx_mode])
+            elif auto and not n.auto_mode:
+                self._sim_peer_mode = n.tx_mode
+                n.set_auto_mode(True)
+        if auto:
+            if self._try(lambda: self.node.set_auto_mode(True), "automatic mode"):
+                self.node.set_tx_level(self.spn_bias.value(), self.spn_rms.value())
+            return
         m, f = self.cmb_mod.currentData(), self.cmb_fec.currentData()
         if not self._try(lambda: self.node.set_tx_mode(m, f), "TX settings"):   # e.g. bit-loaded without a table
             self._sync_tx_controls()
@@ -1240,7 +1264,17 @@ class NodeWindow(QtWidgets.QMainWindow):
             self.lbl_loading.setText({"off": "none", "auto": "waiting for the far end's report",
                                       "own": "waiting for received frames (SNR)",
                                       "file": "-"}.get(self.node.loading_mode, "-"))
-        if snap.tx_mode != getattr(self, "_shown_mode", None):     # the node changed mode itself (bit loading)
+        auto = bool(snap.auto_mode)
+        if auto != self._auto_shown:                               # switched by Apply, the command line or bit loading
+            self._auto_shown = auto
+            self.lbl_auto.setVisible(auto)
+            if auto or self.cmb_preset.currentText() == AUTO_PRESET:
+                self.cmb_preset.setCurrentIndex(self.cmb_preset.findText(AUTO_PRESET) if auto else 0)
+        if auto:
+            text = snap.auto_mode[0].upper() + snap.auto_mode[1:]
+            if text != self.lbl_auto.text():
+                self.lbl_auto.setText(text)
+        if snap.tx_mode != getattr(self, "_shown_mode", None):     # the node changed mode itself (auto, bit loading)
             self._shown_mode = snap.tx_mode
             for cmb, val in ((self.cmb_mod, snap.tx_mode[0]), (self.cmb_fec, snap.tx_mode[1])):
                 i = cmb.findData(val)

@@ -24,7 +24,8 @@ aiming meter. In simulation this group also holds the simulated distance and roo
 **Transmit.**
 
 - *Transmitter on* starts sending, frames when there is data and the idle bias level otherwise.
-- *Preset*, or *Modulation* and *FEC* individually, pick how frames are sent.
+- *Preset*, or *Modulation* and *FEC* individually, pick how frames are sent. The *auto* preset follows the far end's
+  SNR (see *Running a link*); the line under it shows what it is doing and the SNR of the next step.
 - *Bit loading* (off, auto, own, file) and the active table, when the modulation is *bit-loaded* (see *Running a link*).
 - *Bias* and *RMS* (the TX level, in DAC codes) set the modulation depth; press *Apply TX settings* after changing them.
 - *BER test frames* fills idle time with test frames, so the far end can measure the bit error rate continuously.

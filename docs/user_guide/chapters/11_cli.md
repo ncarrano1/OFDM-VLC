@@ -21,7 +21,7 @@ Commands that transmit also take:
 
 | Option | Meaning |
 |---|---|
-| `--preset P` | `max-range`, `robust`, `balanced`, `fast`, `ldpc`, `uncoded` |
+| `--preset P` | `max-range`, `robust`, `balanced`, `fast`, `ldpc`, `uncoded`, or `auto` (follows the far end's SNR; duplex links) |
 | `--mod M` | `BPSK`, `QPSK`, `16-QAM`, `64-QAM` |
 | `--fec F` | code name or id (`none`, `rep3`, `ham74`, `conv12`, `conv23`, `conv34`, `ldpc12`, `ldpc23`, `ldpc34`, `ldpc56`, `rsconv`) |
 | `--bias CODE`, `--rms CODES` | DC bias and OFDM swing in DAC codes (defaults 128 and 36) |

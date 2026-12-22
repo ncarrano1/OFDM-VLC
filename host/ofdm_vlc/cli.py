@@ -104,9 +104,11 @@ def apply_tx_args(node, args) -> None:
     preset = getattr(args, "preset", None)
     mod = getattr(args, "mod", None)
     fec = getattr(args, "fec", None)
-    if preset:
+    if preset == "auto" and (mod is not None or fec is not None or getattr(args, "loading", None) not in (None, "off")):
+        raise SystemExit("--preset auto picks the mode itself: leave out --mod, --fec and --loading")
+    if preset and preset != "auto":
         if preset not in presets:
-            raise SystemExit(f"unknown preset {preset!r}; choose from {', '.join(presets)}")
+            raise SystemExit(f"unknown preset {preset!r}; choose from auto, {', '.join(presets)}")
         node.set_tx_mode(*presets[preset])
     if mod is not None or fec is not None:
         from .apps.bertest import parse_scheme
@@ -120,6 +122,8 @@ def apply_tx_args(node, args) -> None:
         node.set_tx_level(args.bias if args.bias is not None else node.cfg.bias_code,
                           args.rms if args.rms is not None else node.cfg.rms_codes)
     apply_loading_arg(node, getattr(args, "loading", None))
+    if preset == "auto":
+        node.set_auto_mode(True)
 
 
 def apply_loading_arg(node, loading: Optional[str]) -> None:
@@ -626,7 +630,8 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--sim-seed", type=int, default=None)
     txo = argparse.ArgumentParser(add_help=False)
     t = txo.add_argument_group("transmit settings")
-    t.add_argument("--preset", help="max-range, robust, balanced, fast, ldpc, uncoded (PHY presets)")
+    t.add_argument("--preset", help="max-range, robust, balanced, fast, ldpc, uncoded (PHY presets), or auto: "
+                   "follow the far end's SNR and frame errors (duplex links)")
     t.add_argument("--mod", help="modulation: BPSK, QPSK, 16-QAM, 64-QAM (or id)")
     t.add_argument("--fec", help="FEC scheme name or id (see 'fec-lab --help')")
     t.add_argument("--bias", type=int, help="DCO bias DAC code (default 128)")

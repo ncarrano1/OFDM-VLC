@@ -43,6 +43,7 @@ QLineEdit, QComboBox, QSpinBox, QDoubleSpinBox, QPlainTextEdit, QTextEdit, QText
     background: {FIELD}; border: 1px solid {BORDER}; border-radius: 6px; padding: 3px 6px;
     selection-background-color: {ACCENT}; selection-color: #ffffff; }}
 QLineEdit:focus, QComboBox:focus, QSpinBox:focus, QDoubleSpinBox:focus {{ border-color: {CYAN}; }}
+QComboBox:disabled {{ color: {MUTED}; background: {PANEL}; }}
 QComboBox::drop-down {{ border: none; width: 20px; }}
 QComboBox QAbstractItemView {{ background: {FIELD}; border: 1px solid {BORDER}; selection-background-color: {ACCENT}; }}
 QHeaderView::section {{ background: {PANEL}; color: {MUTED}; border: none; border-bottom: 1px solid {BORDER};

@@ -35,6 +35,7 @@ import numpy as np
 from .. import protocol as P
 from . import records as R
 from .phyapi import fec_rate, load_phy, scheme_name
+from .rateadapt import RateController, ladder_for
 
 Scheme = Tuple[int, int]
 SEQ_MOD = 4096
@@ -43,6 +44,7 @@ IDLE_CHUNK_S = 0.002
 STATUS_PERIOD_S = 0.5
 BEACON_PERIOD_S = 1.0
 REPORT_PERIOD_S = 1.0
+SNR_AVG_TAU_S = 0.5
 LOADING_PERIOD_S = 2.0
 RAW_RING = 1 << 18
 # per-thread CPU time (missing in Pythons built against old macOS SDKs, e.g. this Anaconda): NaN disables the metric
@@ -139,6 +141,7 @@ class NodeSnapshot:
     demod_stats: Dict[str, float] = field(default_factory=dict)
     rx_latency_ms: float = float("nan")
     tx_latency_ms: float = float("nan")
+    auto_mode: str = ""                   # rate adaptation: what it is doing ("" = off)
 
 
 @dataclass
@@ -197,6 +200,8 @@ class Node:
         self._last_tx = None
         self._last_rx = None
         self._snr_ema: Optional[np.ndarray] = None
+        self._snr_avg = float("nan")          # recent average SNR for the report (time-based: also quick when idle)
+        self._snr_avg_t = 0.0
         self._subcarriers: Optional[np.ndarray] = None
         self._bt_last_seq: Optional[int] = None
         self._peer: Optional[dict] = None
@@ -215,6 +220,7 @@ class Node:
         self._tx_samples = 0
         self.loading_mode = "off"
         self.loading_source = ""
+        self._rate_ctl: Optional[RateController] = None
         self._last_report_rx_t = 0.0
         self._events: Deque[str] = collections.deque(maxlen=300)
         self._status: Optional[P.DeviceStatus] = None
@@ -404,9 +410,68 @@ class Node:
 
     # ------------------------------------------------------------ TX settings
     def set_tx_mode(self, modulation: int, fec: int) -> None:
+        """Fix the TX mode by hand (switches automatic mode off)."""
+        self.set_auto_mode(False)
         with self._lock:
             self._tx_mode = (int(modulation), int(fec))
         self.log(f"TX mode {scheme_name(self.phy, self._tx_mode)}")
+
+    @property
+    def auto_mode(self) -> bool:
+        return self._rate_ctl is not None
+
+    def set_auto_mode(self, on: bool) -> None:
+        """Rate adaptation: pick modulation and code from the far end's reports about our light (duplex links).
+        Excludes bit loading, which adapts per subcarrier instead."""
+        if on == self.auto_mode:
+            return
+        if not on:
+            self._rate_ctl = None
+            self.log("automatic mode off")
+            return
+        ladder = ladder_for(self.phy)
+        if self.loading_mode != "off":
+            self.set_loading_mode("off")
+        with self._lock:
+            self._pending_loading = None
+            self._rate_ctl = RateController(ladder, self._tx_mode, time.monotonic())
+        self.log("automatic mode on (needs the far end's reports: duplex)")
+        self._use_rung()
+
+    def _rate_event(self, report: Optional[dict] = None) -> None:
+        """Feed the rate controller: a report from the far end, or just the time passing."""
+        now = time.monotonic()
+        with self._lock:
+            ctl = self._rate_ctl
+            if ctl is None:
+                return
+            if not self._tx_enabled:
+                ctl.pause(now)
+                return
+            moved = ctl.tick(now) if report is None else ctl.on_report(report, now)
+        if moved is not None:
+            self._use_rung()
+
+    def _use_rung(self) -> None:
+        with self._lock:
+            ctl = self._rate_ctl
+            if ctl is None or ctl.rung.scheme == self._tx_mode:
+                return
+            old, self._tx_mode = self._tx_mode, ctl.rung.scheme
+            retest = self._ber_test and self._schedule == [old]     # BER-test filler follows; an FEC-lab list does not
+            if retest:
+                self._schedule = [self._tx_mode]
+                self._sched_id = (self._sched_id + 1) % 256
+                self._bt_counter = 0
+            text = f"auto: {scheme_name(self.phy, self._tx_mode)} ({ctl.describe()})"
+        self.log(text)
+        if retest:
+            self._send_beacon()                                     # the far end counts missed test frames per mode
+
+    def _auto_cap(self, mode: Scheme, n: int) -> int:
+        """Automatic mode sends short frames on a weak link: they survive timing drift better."""
+        ctl = self._rate_ctl
+        return min(n, ctl.rung.max_payload) if ctl is not None and mode == ctl.rung.scheme else n
 
     def set_tx_level(self, bias_code: int, rms_codes: float) -> None:
         with self._lock:
@@ -505,6 +570,8 @@ class Node:
         'file' = a table from `source` (bits per data subcarrier, or SNR in dB per used/data subcarrier)."""
         if mode not in LOADING_MODES:
             raise ValueError(f"loading mode must be one of {LOADING_MODES}")
+        if mode != "off":
+            self.set_auto_mode(False)
         self._auto_loading = mode == "auto"
         self._own_loading = mode == "own"
         self.loading_mode = mode
@@ -648,7 +715,7 @@ class Node:
             n = int(min(self.mod.max_payload(*mode), getattr(self.cfg, "max_payload", 8192)))
         except Exception:
             n = int(getattr(self.cfg, "max_payload", 8192))
-        return n - MAC_HDR.size
+        return self._auto_cap(mode, n) - MAC_HDR.size
 
     def _take_records(self, capacity: int, priorities: Optional[List[int]] = None) -> List[R.Record]:
         recs: List[R.Record] = []
@@ -715,7 +782,7 @@ class Node:
                 scheme = self._schedule[seq % L]
                 self._bt_counter = (self._bt_counter + 1) % wrap
                 self._bt_sent[scheme] += 1
-                job = ("bt", scheme, seq, self._ber_len)
+                job = ("bt", scheme, seq, self._auto_cap(scheme, self._ber_len))
         if job is None:
             return self.mod.idle(max(256, int(self.fs * IDLE_CHUNK_S)))
         kind, scheme, seq, arg = job
@@ -896,6 +963,10 @@ class Node:
                 st.snr_db = snr if math.isnan(st.snr_db) else (1 - a) * st.snr_db + a * snr
                 st.evm_db = evm if math.isnan(st.evm_db) else (1 - a) * st.evm_db + a * evm
                 st.last_t = now
+                if math.isfinite(snr):
+                    w = max(a, 1.0 - math.exp(-(now - self._snr_avg_t) / SNR_AVG_TAU_S))
+                    self._snr_avg = snr if math.isnan(self._snr_avg) else (1 - w) * self._snr_avg + w * snr
+                    self._snr_avg_t = now
                 snr_vec = getattr(f, "snr_db", None)
                 if snr_vec is not None and len(snr_vec):
                     v = np.asarray(snr_vec, dtype=np.float64)
@@ -982,6 +1053,7 @@ class Node:
             rec = obj.get("loading")
             if self._auto_loading and rec:
                 self._maybe_adopt(np.asarray(rec, dtype=np.uint8))
+            self._rate_event(obj)
         for cb in list(self._ctrl_subs.get(t, [])):
             try:
                 cb(obj, f)
@@ -1010,7 +1082,7 @@ class Node:
             schemes = {f"{s[0]},{s[1]}": [st.frames, st.fer, st.ber_pre, st.ber_post]
                        for s, st in self._schemes.items()}
             obj = {"name": self.name, "ok": ok, "crc_fail": bad, "header_fail": hf,
-                   "snr_avg": float(np.mean(sn)) if sn is not None else None,
+                   "snr_avg": self._snr_avg if math.isfinite(self._snr_avg) else None,
                    "snr": [round(float(x), 1) for x in sn] if sn is not None else None,
                    "schemes": schemes,
                    "rx_lat_ms": None if math.isnan(self._rx_lat_ema) else round(1e3 * self._rx_lat_ema, 2)}
@@ -1039,6 +1111,7 @@ class Node:
                         self._tx_lat_ms = 1e3 * (q + dev + frame)
                 except Exception as e:
                     self.log(f"status: {e}")
+            self._rate_event()
             if self._tx_enabled:
                 if now - t_beacon >= BEACON_PERIOD_S:
                     t_beacon = now
@@ -1079,7 +1152,8 @@ class Node:
                 subcarriers=None if self._subcarriers is None else self._subcarriers.copy(),
                 frame_sums=dict(self._fsum), tx_queue_s=self._queue_s("tx_queued_s"),
                 rx_queue_s=self._queue_s("rx_queued_s"), demod_stats=self._demod_stats(),
-                rx_latency_ms=1e3 * self._rx_lat_ema, tx_latency_ms=self._tx_lat_ms)
+                rx_latency_ms=1e3 * self._rx_lat_ema, tx_latency_ms=self._tx_lat_ms,
+                auto_mode="" if self._rate_ctl is None else self._rate_ctl.describe())
 
     def _queue_s(self, method: str) -> float:
         fn = getattr(self.board, method, None)

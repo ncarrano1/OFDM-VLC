@@ -43,6 +43,34 @@ more decoding iterations near its range limit and slows down there (about 10 MSP
 working distance). The *DSP load* metric shows the margin: below 100 % is real time.
 </div>
 
+### Automatic mode
+
+The **auto** preset picks the modulation and code by itself, the way Wi-Fi does (*rate adaptation*). Once a second the
+far end reports the SNR and the frame losses it sees, and the transmitter moves along this ladder:
+
+| Mode | Net bits per subcarrier | Needs SNR about |
+|---|---|---|
+| BPSK + LDPC 1/2 | 0.5 | 2.8 dB |
+| QPSK + LDPC 1/2 | 1 | 5 dB |
+| QPSK + LDPC 3/4 | 1.5 | 6 dB |
+| 16-QAM + LDPC 1/2 | 2 | 8.2 dB |
+| 16-QAM + LDPC 2/3 | 2.7 | 10.8 dB |
+| 16-QAM + LDPC 3/4 | 3 | 11.8 dB |
+| 64-QAM + LDPC 2/3 | 4 | 15.8 dB |
+| 64-QAM + LDPC 3/4 | 4.5 | 17.6 dB |
+| 64-QAM + LDPC 5/6 | 5 | 19.2 dB |
+
+- **Up:** two reports in a row must show 1.5 dB more than the next mode needs. **Down:** at once.
+- **Frame losses overrule the table.** Losing more than 10 % of the frames steps down and makes every mode ask for 1 dB
+  more; a mode that keeps failing is retried less and less often.
+- **Silence** (no report for 4 s) steps down to the most robust mode.
+
+It needs a duplex link: on a one-way link no reports come back, so it settles on BPSK. Choosing another preset or
+turning on bit loading ends it. The SNR figures come from the simulator; on real boards the loss rule corrects them.
+
+In the GUI choose *auto (follows the SNR)* and press *Apply TX settings*; on the command line use `--preset auto`. With
+`gui --sim` the simulated far end switches too: move *Sim distance* and watch the constellation change density.
+
 ### Bit loading
 
 Instead of one modulation for all subcarriers, **bit loading** gives each subcarrier as many bits as its own SNR
