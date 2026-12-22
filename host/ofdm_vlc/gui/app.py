@@ -71,7 +71,7 @@ def run_windows(windows, screenshot: Optional[str] = None, after: float = 5.0, a
                 stem = base.with_suffix("")
                 w.save_screenshot(f"{stem}{suffix}{base.suffix or '.png'}", "link")
                 if all_tabs:
-                    for tab in TAB_NAMES + ["metrics-channel", "metrics-values"]:
+                    for tab in TAB_NAMES + ["metrics-values"]:
                         w.save_screenshot(f"{stem}{suffix}_{tab}{base.suffix or '.png'}", tab)
                     w.save_screenshot(f"{stem}{suffix}{base.suffix or '.png'}", "link")
                 print(f"screenshot(s) of {w.node.name} saved next to {base}")
@@ -90,6 +90,8 @@ def qapp():
     app = QtWidgets.QApplication.instance()
     if app is None:
         app = QtWidgets.QApplication(sys.argv[:1])
+        from . import theme
+        theme.apply_qt(app)
     return app
 
 

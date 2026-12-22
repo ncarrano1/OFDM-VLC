@@ -21,7 +21,8 @@ from ..apps.files import FileApp, is_image
 from ..apps.tunnel import STREAM_AUDIO, STREAM_VIDEO, UdpTunnel
 from ..link.metrics import COUNTERS, METRICS, MetricsRecorder, app_sources
 from ..link.phyapi import fec_name, scheme_name
-from .plots import CaptureCanvas, ChannelCanvas, FecCanvas, LinkCanvas, MetricsCanvas
+from . import theme
+from .plots import CaptureCanvas, FecCanvas, LinkCanvas, MetricsCanvas
 
 RATES_MSPS = ["5.0", "6.0", "8.0", "10.0", "12.0", "15.0", "20.0"]
 TAB_NAMES = ["link", "metrics", "chat", "files", "media", "feclab", "bringup", "log"]
@@ -56,6 +57,18 @@ def _no_width_push(label: "QtWidgets.QLabel") -> None:
     label.setSizePolicy(QtWidgets.QSizePolicy.Ignored, QtWidgets.QSizePolicy.Preferred)
     label.setMinimumWidth(0)
 
+def _scrollable(page: "QtWidgets.QWidget") -> "QtWidgets.QScrollArea":
+    """A tall page scrolls on a short screen instead of setting the window's minimum height."""
+    area = QtWidgets.QScrollArea()
+    area.setWidget(page)
+    area.setWidgetResizable(True)
+    area.setFrameShape(QtWidgets.QFrame.NoFrame)
+    return area
+
+
+REFRESH_MS = 100     # display refresh; a chart is repainted only when its data changed
+
+
 class NodeWindow(QtWidgets.QMainWindow):
     def __init__(self, node, title: Optional[str] = None, port_base: int = 5600, out_dir: Optional[str] = None,
                  sim_medium=None, parent=None):
@@ -64,7 +77,6 @@ class NodeWindow(QtWidgets.QMainWindow):
         self.phy = node.phy
         self.sim = sim_medium
         self.setWindowTitle(title or f"OFDM-VLC node {node.name}")
-        self.resize(1380, 900)
         self.events: "queue.Queue" = queue.Queue()
         self.chat = ChatApp(node)
         self.chat.on_message(lambda m: self.events.put(("chat", m)))
@@ -89,28 +101,39 @@ class NodeWindow(QtWidgets.QMainWindow):
 
         central = QtWidgets.QWidget()
         lay = QtWidgets.QHBoxLayout(central)
-        lay.setContentsMargins(6, 6, 6, 6)
+        lay.setContentsMargins(10, 8, 10, 4)
+        lay.setSpacing(10)
         side = self._build_side()
         side.setFixedWidth(330)
-        lay.addWidget(side)
+        scroll = QtWidgets.QScrollArea()          # on a short screen the panel scrolls instead of growing the window
+        scroll.setWidget(side)
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QtWidgets.QFrame.NoFrame)
+        scroll.setHorizontalScrollBarPolicy(QtCore.Qt.ScrollBarAlwaysOff)
+        scroll.setFixedWidth(330 + self.style().pixelMetric(QtWidgets.QStyle.PM_ScrollBarExtent) + 4)
+        lay.addWidget(scroll)
         self.tabs = QtWidgets.QTabWidget()
         self.tabs.addTab(self._build_link_tab(), "Link")
         self.tabs.addTab(self._build_metrics_tab(), "Metrics")
         self.tabs.addTab(self._build_chat_tab(), "Chat")
         self.tabs.addTab(self._build_files_tab(), "Files && photos")
-        self.tabs.addTab(self._build_media_tab(), "Audio && video")
-        self.tabs.addTab(self._build_fec_tab(), "FEC lab")
-        self.tabs.addTab(self._build_bringup_tab(), "Bring-up")
+        self.tabs.addTab(_scrollable(self._build_media_tab()), "Audio && video")
+        self.tabs.addTab(_scrollable(self._build_fec_tab()), "FEC lab")
+        self.tabs.addTab(_scrollable(self._build_bringup_tab()), "Bring-up")
         self.tabs.addTab(self._build_log_tab(), "Log")
         self.tabs.currentChanged.connect(lambda _i: self.refresh(force=True))
-        lay.addWidget(self.tabs, 1)
+        right = QtWidgets.QVBoxLayout()
+        right.addWidget(self.tabs, 1)
+        right.addWidget(self._build_link_stats())
+        lay.addLayout(right, 1)
         self.setCentralWidget(central)
+        self._fit_to_screen()
         self.status_lbl = QtWidgets.QLabel("")
         _no_width_push(self.status_lbl)
         self.statusBar().addWidget(self.status_lbl, 1)
         self.timer = QtCore.QTimer(self)
         self.timer.timeout.connect(self.refresh)
-        self.timer.start(250)
+        self.timer.start(REFRESH_MS)
         self._sync_tx_controls()
         self._sync_loading_combo()
 
@@ -182,6 +205,7 @@ class NodeWindow(QtWidgets.QMainWindow):
         f.addRow("DAC codes", lvl)
         btn = QtWidgets.QPushButton("Apply TX settings")
         btn.clicked.connect(self._on_apply_tx)
+        btn.setObjectName("primary")
         f.addRow(btn)
         self.cmb_loading = QtWidgets.QComboBox()
         for label, mode in (("off (fixed modulation)", "off"), ("auto: far end's recommendation", "auto"),
@@ -217,21 +241,69 @@ class NodeWindow(QtWidgets.QMainWindow):
         f.addRow(row)
         v.addWidget(g)
 
-        g = QtWidgets.QGroupBox("Link")
-        f = QtWidgets.QFormLayout(g)
-        self.stat = {}
-        for key, label in (("frames", "Frames ok / bad / lost"), ("fer", "FER"), ("ber_pre", "BER before FEC"),
-                           ("ber_post", "BER after FEC"), ("snr", "SNR / EVM"), ("level", "RX level / clip"),
-                           ("sfo", "Clock offset"), ("rates", "Payload TX / RX"), ("phy", "PHY raw / net"),
-                           ("dsp", "DSP load / latency"), ("usb", "Underruns / drops"), ("peer", "Far end"),
-                           ("far", "Far end hears us")):
-            lab = QtWidgets.QLabel("-")
-            lab.setWordWrap(True)
-            self.stat[key] = lab
-            f.addRow(label, lab)
-        v.addWidget(g)
         v.addStretch(1)
         return w
+
+    def _build_link_stats(self) -> QtWidgets.QWidget:
+        """Live link numbers, always visible under the tabs: six headline tiles and a line of secondary values."""
+        w = QtWidgets.QWidget()
+        v = QtWidgets.QVBoxLayout(w)
+        v.setContentsMargins(0, 2, 0, 0)
+        v.setSpacing(6)
+        self.stat = {}
+        cards = QtWidgets.QHBoxLayout()
+        cards.setSpacing(8)
+        for key, caption in (("snr", "SNR / EVM"), ("ber_pre", "BER BEFORE FEC"), ("ber_post", "BER AFTER FEC"),
+                             ("fer", "FRAME ERRORS"), ("phy", "PHY RAW / NET"), ("dsp", "DSP LOAD / LATENCY")):
+            card = QtWidgets.QFrame()
+            card.setObjectName("card")
+            cv = QtWidgets.QVBoxLayout(card)
+            cv.setContentsMargins(11, 8, 8, 9)
+            cv.setSpacing(2)
+            cap = QtWidgets.QLabel(caption)
+            cap.setObjectName("cardCaption")
+            val = QtWidgets.QLabel("-")
+            val.setObjectName("cardValue")
+            _no_width_push(val)                   # long values are clipped, never widen the window
+            cv.addWidget(cap)
+            cv.addWidget(val)
+            self.stat[key] = val
+            cards.addWidget(card, 1)
+        v.addLayout(cards)
+        rows = ((("frames", "Frames ok / bad / lost", 2), ("level", "RX level / clip", 2), ("sfo", "Clock offset", 1),
+                 ("rates", "Payload TX / RX", 2)),
+                (("usb", "Underruns / drops", 1), ("peer", "Far end", 3), ("far", "Far end hears us", 3)))
+        minor = QtWidgets.QVBoxLayout()
+        minor.setContentsMargins(4, 0, 4, 0)
+        minor.setSpacing(3)
+        for items in rows:
+            h = QtWidgets.QHBoxLayout()
+            h.setSpacing(8)
+            for key, label, stretch in items:
+                name = QtWidgets.QLabel(label)
+                name.setObjectName("minorName")
+                lab = QtWidgets.QLabel("-")
+                lab.setObjectName("minorValue")
+                _no_width_push(lab)               # long values are clipped, never widen the window
+                self.stat[key] = lab
+                h.addWidget(name)
+                h.addWidget(lab, stretch)
+            minor.addLayout(h)
+        v.addLayout(minor)
+        return w
+
+    def _fit_to_screen(self) -> None:
+        """Open at 1380 x 900 or, on a smaller screen, inside the area left by the menu bar and the Dock."""
+        screen = QtWidgets.QApplication.primaryScreen()
+        avail = screen.availableGeometry() if screen is not None else QtCore.QRect(0, 0, 1440, 900)
+        if QtWidgets.QApplication.platformName() == "offscreen":      # headless screenshots: no real screen to fit
+            avail = QtCore.QRect(0, 0, 1440, 960)
+        title_bar = 32                            # the window frame is not part of resize()
+        w = min(1380, avail.width() - 8)
+        h = min(900, avail.height() - title_bar - 8)
+        self.setMinimumSize(900, 520)
+        self.resize(w, h)
+        self.move(avail.x() + max(0, (avail.width() - w) // 2), avail.y())
 
     def _build_sim_controls(self, form: QtWidgets.QFormLayout) -> None:
         """Simulation only: live distance to the other board(s) and ambient light."""
@@ -348,8 +420,6 @@ class NodeWindow(QtWidgets.QMainWindow):
         self.metrics_tabs = QtWidgets.QTabWidget()
         self.metrics_canvas = MetricsCanvas()
         self.metrics_tabs.addTab(self.metrics_canvas, "Time series")
-        self.channel_canvas = ChannelCanvas()
-        self.metrics_tabs.addTab(self.channel_canvas, "Per subcarrier")
         self.tbl_counters = QtWidgets.QTableWidget(0, 3)
         self.tbl_counters.setHorizontalHeaderLabels(["Metric", "Value", "Unit"])
         self.tbl_counters.horizontalHeader().setStretchLastSection(True)
@@ -378,8 +448,6 @@ class NodeWindow(QtWidgets.QMainWindow):
         win = float(self.cmb_window.currentData() or 60.0)
         if page == 0:
             self.metrics_canvas.update_from(self.metrics, win)
-        elif page == 1:
-            self.channel_canvas.update_frame(snap.last_rx, snap.sample_rate, self.n_fft)
         else:
             row = self.metrics.latest()
             keys = [k for k in METRICS] + list(COUNTERS) + list(self.metrics.app_keys)
@@ -480,7 +548,7 @@ class NodeWindow(QtWidgets.QMainWindow):
         self.preview = QtWidgets.QLabel("no image yet")
         self.preview.setAlignment(QtCore.Qt.AlignCenter)
         self.preview.setMinimumSize(320, 240)
-        self.preview.setStyleSheet("background:#202020;color:#aaaaaa;")
+        self.preview.setStyleSheet(f"background:{theme.BG};color:{theme.MUTED};")
         rv.addWidget(self.preview, 1)
         split.addWidget(right)
         split.setSizes([600, 420])
@@ -794,7 +862,9 @@ class NodeWindow(QtWidgets.QMainWindow):
 
     def _on_apply_tx(self) -> None:
         m, f = self.cmb_mod.currentData(), self.cmb_fec.currentData()
-        self.node.set_tx_mode(m, f)
+        if not self._try(lambda: self.node.set_tx_mode(m, f), "TX settings"):   # e.g. bit-loaded without a table
+            self._sync_tx_controls()
+            return
         self.node.set_tx_level(self.spn_bias.value(), self.spn_rms.value())
         if self.node.snapshot().ber_test and self.chk_ber.isChecked():
             self.node.set_ber_test(True, [(m, f)])
@@ -811,7 +881,7 @@ class NodeWindow(QtWidgets.QMainWindow):
     def _append_chat(self, m: ChatMessage) -> None:
         ts = time.strftime("%H:%M:%S", time.localtime(m.time))
         who = "me" if m.local else m.sender
-        colour = "#1f5fbf" if m.local else "#1b7f2a"
+        colour = theme.CYAN if m.local else theme.GREEN
         text = (m.text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;"))
         self.chat_view.append(f'<span style="color:#888">{ts}</span> <b style="color:{colour}">{who}:</b> {text}')
 
@@ -1010,7 +1080,7 @@ class NodeWindow(QtWidgets.QMainWindow):
             self.link_canvas.update_loading(snap.loading, self._data_subcarriers(), snap.sample_rate, self.n_fft,
                                             self.metrics.latest().get("net_rate_bps", float("nan")),
                                             snap.tx_mode[0] == 7)
-        if tab == "metrics" and (force or now - self._last_metrics_draw > 0.5):
+        if tab == "metrics" and (force or now - self._last_metrics_draw > 0.24):
             self._last_metrics_draw = now
             self._refresh_metrics(snap)
         if tab == "feclab" and (force or now - self._last_fec_draw > 1.0):
@@ -1092,24 +1162,25 @@ class NodeWindow(QtWidgets.QMainWindow):
         self.stat["ber_post"].setText(_fmt_ber(err_post / bits_post if bits_post else float("nan"))
                                       + ("" if bits_post else " (BER test only)"))
         if rx is not None:
-            self.stat["snr"].setText(f"{rx.snr_avg_db:.1f} dB / {rx.evm_db:.1f} dB")
+            self.stat["snr"].setText(f"{rx.snr_avg_db:.1f} / {rx.evm_db:.1f} dB")
             self.stat["level"].setText(f"{rx.rx_level_dbfs:.1f} dBFS / {100 * rx.clip_fraction:.2f} %")
             self.stat["sfo"].setText(f"{rx.sfo_ppm:+.1f} ppm")
         self.stat["rates"].setText(f"{_fmt_rate(snap.tx_bps)} / {_fmt_rate(snap.rx_bps)}")
         r = self.metrics.latest()
         phy, net = r.get("phy_rate_bps", float("nan")), r.get("net_rate_bps", float("nan"))
-        self.stat["phy"].setText("-" if math.isnan(phy) else f"{_fmt_rate(phy)} / {_fmt_rate(net)}")
+        self.stat["phy"].setText("-" if math.isnan(phy) else f"{phy / 1e6:.2f} / {net / 1e6:.2f} Mb/s")
         load, lat = r.get("dsp_load_pct", float("nan")), r.get("latency_ms", float("nan"))
         self.stat["dsp"].setText(("-" if math.isnan(load) else f"{load:.0f} %") + " / " +
                                  ("-" if math.isnan(lat) else f"{lat:.0f} ms"))
         slow = not math.isnan(load) and load > 100.0
         if self.sim is not None:  # simulated boards: the wall-clock budget is signal time / simulation speed
             slow = bool(self.sim.realtime) and not math.isnan(load) and load * self.sim.speed > 100.0
-        self.stat["dsp"].setStyleSheet("color:#c00000;font-weight:bold;" if slow else "")
-        self.stat["dsp"].setToolTip("Receiver DSP time / signal time. Above 100 % the receiver cannot keep up at "
-                                    "this sample rate: lower the rate, use a lighter modulation/FEC (64-QAM, LDPC "
-                                    "and RS are the heaviest), or run one node per computer." if slow else
-                                    "Receiver DSP time / signal time (below 100 % keeps up in real time).")
+        if slow != getattr(self, "_dsp_slow", None):   # restyling a widget is slow: only when the state flips
+            self.stat["dsp"].setStyleSheet(f"color:{theme.ACCENT};" if slow else "")
+            self.stat["dsp"].setToolTip("Receiver DSP time / signal time. Above 100 % the receiver cannot keep up at "
+                                        "this sample rate: lower the rate, use a lighter modulation/FEC (64-QAM, LDPC "
+                                        "and RS are the heaviest), or run one node per computer." if slow else
+                                        "Receiver DSP time / signal time (below 100 % keeps up in real time).")
         self._dsp_slow = slow
         if st is not None:
             self.stat["usb"].setText(f"{st.tx_underruns} / {st.rx_blocks_dropped}"
@@ -1195,14 +1266,14 @@ class NodeWindow(QtWidgets.QMainWindow):
 
     # ================================================================ screenshots and shutdown
     def save_screenshot(self, path: str, tab: Optional[str] = None) -> None:
-        """tab: one of TAB_NAMES, or 'metrics-channel' / 'metrics-values' for the other Metrics pages."""
+        """tab: one of TAB_NAMES, or 'metrics-values' for the Metrics tab's table page."""
         if tab is not None:
             main, _, sub = tab.partition("-")
             self.tabs.setCurrentIndex(TAB_NAMES.index(main))
             if main == "metrics":
-                self.metrics_tabs.setCurrentIndex({"": 0, "channel": 1, "values": 2}[sub])
+                self.metrics_tabs.setCurrentIndex({"": 0, "values": 1}[sub])
         self.refresh(force=True)
-        for c in (self.link_canvas, self.fec_canvas, self.cap_canvas, self.metrics_canvas, self.channel_canvas):
+        for c in (self.link_canvas, self.fec_canvas, self.cap_canvas, self.metrics_canvas):
             c.draw()
         QtWidgets.QApplication.processEvents()
         self.grab().save(str(path))

@@ -226,7 +226,7 @@ def test_gui_offscreen(tmp_path, monkeypatch):
         while time.monotonic() < t_end:
             app.processEvents()
             time.sleep(0.02)
-        for tab in TAB_NAMES + ["metrics-channel", "metrics-values"]:
+        for tab in TAB_NAMES + ["metrics-values"]:
             out = tmp_path / f"{tab}.png"
             wa.save_screenshot(str(out), tab)
             assert out.stat().st_size > 10000

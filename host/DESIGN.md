@@ -266,8 +266,8 @@ there is nothing to send. RX thread: `board.read()` -> `Demodulator.feed()` -> r
 ## GUI (`gui/`, PyQt5 + matplotlib)
 
 One window per node: device panel (board, USB speed, sample rate, power class, received-light bar for aiming);
-**TX constellation (ideal points being sent)** and **RX constellation (received, equalized points)** side by side;
-per-subcarrier SNR; TX spectrum; BER/FER/EVM/throughput; tabs for Chat, Files/Photos, Audio/Video, FEC lab,
+RX constellation (received, equalized points; TX modulation/clipping/PAPR as a text line) and per-subcarrier SNR side by side;
+BER/FER/EVM/throughput tiles under the tabs; four metric charts; tabs for Chat, Files/Photos, Audio/Video, FEC lab,
 Bring-up (test sources, capture + spectrum, DAC phase, ADC edge). `python3 -m ofdm_vlc gui [--serial S | --sim]`;
 `python3 -m ofdm_vlc sim-demo` opens two windows (A and B) joined by the simulated light channel.
 
